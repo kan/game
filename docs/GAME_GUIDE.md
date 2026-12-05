@@ -3,7 +3,7 @@
 kan-game.app で動くゲームに共通の構成と、実装の注意をまとめる。新しいゲームを足すときと、既存のゲームの間で実装をそろえるときに読む。
 
 - ID 基盤そのものの仕様（API、Cookie、鍵、退会の流れ）は [`ID_DESIGN.md`](ID_DESIGN.md) を正とする。この文書は、ゲームの側から見た使い方だけを書く
-- 各ゲームのルールと契約は、それぞれの repo の `docs/DESIGN.md`（Pu-Jan は `docs/SPEC.md`）と `docs/DATA_CONTRACT.md` を正とする
+- 各ゲームのルールと契約は、それぞれの repo の `docs/DESIGN.md` と `docs/DATA_CONTRACT.md` を正とする
 - ここに書いた内容は 2026-11-16 に TAKO-SEN、NYORO-RIN、Vege-Table のコードを比べてまとめ、2026-11-22 に TAKO-SEN と NYORO-RIN のテストと entrypoint の構成を見直した。ゲームの側で作りを変えたら、この文書も直す
 
 ## ゲームの一覧
@@ -13,14 +13,12 @@ kan-game.app で動くゲームに共通の構成と、実装の注意をまと�
 | TAKO-SEN | `kan/tako-sen` | `tako.kan-game.app`（Worker `tako`） | `tako-dev.kan-game.app` | 1 パッケージ | `GAME_TAKO` |
 | Vege-Table | `kan/vegtab` | `vegtab.kan-game.app`（Worker `vegtab-api-production`） | `vegtab-dev.kan-game.app` | 1 パッケージ | `GAME_VEGTAB` |
 | NYORO-RIN | `kan/nyoro-rin` | `nyoro.kan-game.app`（Worker `nyoro`） | `nyoro-dev.kan-game.app` | 1 パッケージ | `GAME_NYORO` |
-| Pu-Jan | `kan/pujan` | 未公開 | `pujan-dev.kan-game.app` | workspace（`engine` / `frontend` / `backend`） | `GAME_PUJAN`（dev だけ） |
+
+Pu-Jan（kan/pujan）は公開せずに終えた（kan/pujan#24、kan/pujan はアーカイブ）。
 
 kan-game.app のゲームの基本形は、TAKO-SEN と NYORO-RIN の構成（1 パッケージ）とする。**新しいゲームは NYORO-RIN を手本にする。** NYORO-RIN は TAKO-SEN を手本に後から作ったので、TAKO-SEN で後から分かった改良を初めから持ち、画面とルーティングの分け方も整理されている。TAKO-SEN にしか無い機能（デイリー、週間ランキング、通知、実績）は TAKO-SEN を見る。ゲームの間で共通にする部品（kan/game#3）も、この構成から使う形を基準にする。
 
-Vege-Table と Pu-Jan は、独立したアプリとして作ってから合流した。
-
-- Vege-Table は、workspace の構成と Hono をやめて基本形にそろえた（kan/vegtab#125）。Worker は素の `fetch` とルートの表で、Hono と zod は使わない。画面は Vue に Pinia と vue-i18n を加えて使う。URL を持つ画面があるので、vue-router の代わりに自前の router（`src/ui/lib/router.ts`）を持つ
-- Pu-Jan は workspace の構成と Hono を使い、ID 基盤とのつなぎ方は同じで置き場所が違う（`src/worker/` の代わりに `backend/src/`）。正式に公開するかが決まっていないので、今はそろえる対象にしない
+Vege-Table は、独立したアプリとして作ってから合流した。workspace の構成と Hono をやめて基本形にそろえた（kan/vegtab#125）。Worker は素の `fetch` とルートの表で、Hono と zod は使わない。画面は Vue に Pinia と vue-i18n を加えて使う。URL を持つ画面があるので、vue-router の代わりに自前の router（`src/ui/lib/router.ts`）を持つ。
 
 ## 全体の構成
 
@@ -42,7 +40,7 @@ kan-game（ID 基盤）── binding GAME_<名前> ─> ゲームの Worker の
 ### 守ること
 
 - ID が無くても、通信できなくても遊べるようにする。問題の生成とプレイは端末で完結させ、サーバーは記録の検証、ランキング、デイリーの配布だけを受け持つ
-- パズルの判定はコア（`src/core/`。Pu-Jan は `engine/`）に置き、画面と Worker から同じものを呼ぶ。Worker で判定を書き直さない。サーバーが記録を確かめるときは、コアでシードから盤面を作り直す
+- パズルの判定はコア（`src/core/`）に置き、画面と Worker から同じものを呼ぶ。Worker で判定を書き直さない。サーバーが記録を確かめるときは、コアでシードから盤面を作り直す
 - 所有権の証明は ID の Cookie だけで行う。端末で作った匿名の ID や、本文に書かれた ID を信じない
 - ほかの人の ID（`account_id`）を応答に出さない。自分の行は、サーバーで比べて `isSelf` だけを返す。ポータルの画面も ID を表示しない。プライバシーポリシー（`public/privacy.html`）は「ID は公開しない」と書いている
 
@@ -146,7 +144,7 @@ TAKO-SEN、NYORO-RIN、vegtab は、2026-11-22 に写しからパッケージへ
 - 本文は上限つきで読む（`readLimitedBody`）。`Content-Type` の確認と JSON の解析は `readJsonBody` にまとめ、`415` と `400` を API ごとに書かない
 - ルートは表で持つ（NYORO-RIN の `ACCOUNT_ROUTES`）。if の連鎖にすると、メソッドの許可や制限の付け忘れが見えにくい
 - `Origin` の確認: POST は許可したオリジンを必須にする。`Origin` の無い GET は通す。`ALLOWED_ORIGINS` が空なら `503`
-- 予期しない例外は `500` と `{ "error": "internal_error" }` にし、ログに出す。vegtab は `src/worker/main.ts` の `fetch` で例外を拾い、ログに `unhandled_error` を出す。Hono を使う Pu-Jan は `app.onError` で行う
+- 予期しない例外は `500` と `{ "error": "internal_error" }` にし、ログに出す。vegtab は `src/worker/main.ts` の `fetch` で例外を拾い、ログに `unhandled_error` を出す
 
 ### 回数の制限
 
@@ -257,7 +255,7 @@ dev は検索エンジンに載せない。NYORO-RIN と vegtab がこの形で�
 
 - コア: ルール、Solver、Generator、難易度、保存の形式。Generator の版ごとの盤面は固定ハッシュのテストで守る
 - Worker: `@cloudflare/vitest-plugin` で、Workers のランタイム（workerd）の上で動かす。設定は kan/game の `vitest.config.ts` と同じ形で、`cloudflareTest()` に `wrangler.jsonc` を読ませ、マイグレーションは `readD1Migrations` と `applyD1Migrations` で当てる。コアと画面のテストは、vitest の別の project にして Node で動かす
-  - kan/game、TAKO-SEN、NYORO-RIN、vegtab、Pu-Jan はこの方式になっている。TAKO-SEN と NYORO-RIN は、以前は `wrangler` の `getPlatformProxy` で D1 だけを用意して Node で動かしていて、この方式へ移した（kan/tako-sen#32、kan/nyoro-rin#15）。両ゲームとも `cloudflareTest()` にはテスト用の `tests/wrangler.jsonc` を読ませ、Worker のテストのファイルを `worker` の project に列挙している
+  - kan/game、TAKO-SEN、NYORO-RIN、vegtab はこの方式になっている。TAKO-SEN と NYORO-RIN は、以前は `wrangler` の `getPlatformProxy` で D1 だけを用意して Node で動かしていて、この方式へ移した（kan/tako-sen#32、kan/nyoro-rin#15）。両ゲームとも `cloudflareTest()` にはテスト用の `tests/wrangler.jsonc` を読ませ、Worker のテストのファイルを `worker` の project に列挙している
   - API を呼ぶ補助（`call`、`post`、env の差し替え）は 1 つのファイルにまとめる（kan/game の `test/helpers.ts`、NYORO-RIN の `tests/worker-env.ts`）
   - 注意は kan/game の AGENTS.md の「テスト」と「開発上の知見」にある。たとえば、旧名の `@cloudflare/vitest-pool-workers` を入れない。ローカル（miniflare）の Rate Limiting の数は、テストファイルをまたいで共有され、毎分 0 秒に 0 へ戻る
 - ID: `kan-game/testing/*` の偽物と Cookie で、本物と同じ経路を通す。認証を差し替えるモックだけで済ませない
@@ -304,7 +302,7 @@ kan/game の設定を変える作業は、ゲームの repo の作業とは分�
 | Worker の部品 | Cookie の検証と `deleted_accounts`、`json()` / `readJsonBody`、回数の制限の枠、`deleteAccount` の骨格、`ACCOUNT_TABLES` の網羅テストの補助 | 入れる。素の `fetch` とルートの表から使う形だけを作る（Hono から使う形は作らない） |
 | 画面と build の部品 | `install.ts`、`stale-chunk.ts`、`browser-storage`、`Outbox<T>`、`licenses-plugin`、`check-sw-licenses` | ロジックは入れる。Vue のコンポーネント（`InstallSteps.vue` など）は、ゲームごとの文面を slot や props で受けられるものだけを入れる。Pinia や vue-i18n などには依存させない |
 
-パズルのコアと、ゲームごとの画面は入れない。Pu-Jan から使えることは条件にしない（「ゲームの一覧」）。
+パズルのコアと、ゲームごとの画面は入れない。
 
 - Worker と画面の部品は、ゲームの間のずれ（次の節）を直してから移す。ずれたまま移すと、どちらの実装を正にするかを、移す作業の途中で決めることになる
 - ID 基盤と関係のない部品の置き場所（kan/game の中か、別の repo か）は、移すときに決める。npm の git の依存は repo の中のサブディレクトリを指せないので、kan/game の中に置くなら、今の `kan-game` に入れるか、npm に公開する
