@@ -177,6 +177,7 @@ TAKO-SEN、NYORO-RIN、vegtab は、2026-11-22 に写しからパッケージへ
 ### PWA
 
 - `vite-plugin-pwa` で manifest と Service Worker を作る。TAKO-SEN と NYORO-RIN の `vite.config.ts` が同じ設定を持つ
+- **`@cloudflare/vite-plugin` でビルドするゲームでは、VitePWA などの Vite プラグインを `applyToEnvironment` で画面（`client`）に絞る。** 絞らないと Worker の環境でも動く。Vege-Table では `registerSW.js` が Worker のモジュールとして上がり（kan/vegtab#135、e047136）、NYORO-RIN の Worker の出力にも `manifest.webmanifest` が出ていた。ライセンス一覧のプラグイン（`scripts/licenses-plugin.ts`）は kan/nyoro-rin#22 からこの形になっている
   - `registerType: "autoUpdate"`、`injectRegister: false`、`skipWaiting`、`clientsClaim`
   - `navigateFallbackDenylist: [/^\/api\//]`
 - API の応答は Service Worker でキャッシュしない
@@ -246,12 +247,16 @@ dev は検索エンジンに載せない。NYORO-RIN と vegtab がこの形で�
   - どちらもこの環境変数を既定より優先する。kan/pujan#23 で、wrangler 4.156.0 と 4.171.0、vite-plugin 1.72.1 と 2.0.0-rc.9 の組み合わせで確かめた
   - wrangler の場所に合わせるのは、Linux では、kan/game を単独で `npm run dev` したときや、Vite へ移る前のゲームの `wrangler dev` と同じ場所になるため。移る前のゲームの dev.mjs が同じ値を渡しても動きは変わらない
   - Vite へ移る PR で、dev.mjs にこの設定を足す
+- **ゲームの dev.mjs は、シェルの `CLOUDFLARE_ENV` を子のプロセスへ渡さない。** kan/game の `wrangler dev` とゲームの `vite` の、どちらの環境からも消す（kan/vegtab#135、fdc7458）
+  - 手でデプロイしたときの値がシェルに残っていると、kan/game の `wrangler dev` もその値を読む。2 つとも wrangler.jsonc の最上位（ローカル）ではなく dev などの環境で起動し、`ID` が `kan-game-local` を見つけられなくなる
+  - vite に残っていると、環境ごとのファイル（`.dev.vars.<env>`、`.env.<env>`）も読まれ、下の vars の衝突の検出から漏れる（kan/nyoro-rin 637bba6）
 - ID 基盤のポートは起動のたびに空いているものを選び、ポータルの URL に環境変数で渡す。Vite へ移る前のゲームは、API のポートも同じように選んで Vite の proxy に渡す
 - Worker のデバッガーのポートは、`wrangler dev` の `--inspector-port` から `cloudflare({ inspectorPort })` へ移る。dev.mjs から環境変数で渡す
 - 画面のオリジンは `ALLOWED_ORIGINS` でゲームの Worker と ID 基盤へ渡す（NYORO-RIN）。ID 基盤へは `--var ALLOWED_ORIGINS` で渡す。ゲームの Worker へは、`cloudflare({ config })` で `vars` を上書きして渡す。この関数はビルドのときにも呼ばれるので、`command === 'serve'` のときだけ渡す（Vite へ移る前は `--var`）。`.dev.vars` にオリジンを書き足さない
 - **vite-plugin の dev では、ゲームの repo のファイルにある vars が `cloudflare({ config })` の vars より優先される。** `wrangler dev --var` とは逆になる。同じ名前があると、dev.mjs が渡す値は警告なしに使われない（kan/tako-sen#40、989c7fa で分かった）
   - 読まれるのは `.dev.vars` で、これが無いときは `.env`、`.env.local`、`process.env` の値が使われる（wrangler の `getVarsForDev`）
   - ゲームの dev.mjs は、自分が渡す名前（`ALLOWED_ORIGINS`、`ID_PUBLIC_KEYS` など）がこれらのファイルにあれば、名前とファイルを出して止まる。同じ名前の環境変数は、vite の子プロセスへ渡す環境から消す
+  - 検出で見るのは、vite が実際に読むファイルだけにする（`getVarsForDev` と同じ規則）。`.dev.vars` があれば、空でもそれだけを見る。無ければ `.env`、`.env.local` の順に読み、後の値が勝つ。行は dotenv と同じに解釈する（`export KEY=...` の行も見る。同じ名前が何度も出たら最後の値を採る）。NYORO-RIN は dotenv の `parse` で読んでいる（kan/nyoro-rin 637bba6）
   - TAKO-SEN はこの形で入れた。渡す vars は 1 つの環境変数（`TAKO_DEV_VARS`）に JSON でまとめ、`vite.config.ts` で読む
 - roji が使える環境では `npm run dev:roji` で起動する。roji の URL とポータル（`localhost`）はホストが違うので、ID の Cookie を共有しない。ポータルを通して確かめるときは `npm run dev:all` で起動する
 
