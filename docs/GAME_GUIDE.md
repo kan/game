@@ -243,9 +243,10 @@ dev は検索エンジンに載せない。NYORO-RIN と vegtab がこの形で�
 - kan/game はゲームの隣（`../game`）に置く。別の場所なら `KAN_GAME_DIR` で指定する。kan/game 側で `npm install`、`npm run generate-key -- --dev-vars`、`npx wrangler d1 migrations apply DB --local` を済ませておく
 - ゲームの Worker は dev registry で、別プロセスの ID 基盤（`kan-game-local`）に `ID` binding でつながる。ローカルでも本番と同じ経路で ID を発行し、ログインを省く仕組みは作らない
 - **dev registry の場所は wrangler の場所にそろえる。** `scripts/dev.mjs` が環境変数 `CLOUDFLARE_DEV_REGISTRY_PATH` を `~/.config/.wrangler/registry` に設定する。この値を、kan/game の `wrangler dev` とゲームの `vite` の両方へ渡す
-  - 既定の場所は、`wrangler dev` が `~/.config/.wrangler/registry`、`@cloudflare/vite-plugin` が `~/.config/cloudflare/dev-registry/v5` で違う。そのままでは、ゲームの `ID` が `Worker "kan-game-local" not found` で 503 になる
+  - Linux での既定の場所は、`wrangler dev` が `~/.config/.wrangler/registry`、`@cloudflare/vite-plugin` が `~/.config/cloudflare/dev-registry/v5` で違う。そのままでは、ゲームの `ID` が `Worker "kan-game-local" not found` で 503 になる
+  - `~/.config/.wrangler/registry` は Linux での wrangler の既定の場所で、macOS と Windows では wrangler の既定の場所が違う。dev.mjs が 2 つのプロセスへ同じ値を渡すので、どの OS でも 2 つの場所はそろう（kan/nyoro-rin#22 の指摘）
   - どちらもこの環境変数を既定より優先する。kan/pujan#23 で、wrangler 4.156.0 と 4.171.0、vite-plugin 1.72.1 と 2.0.0-rc.9 の組み合わせで確かめた
-  - wrangler の場所に合わせるのは、kan/game を単独で `npm run dev` したときや、Vite へ移る前のゲームの `wrangler dev` と同じ場所になるため。移る前のゲームの dev.mjs が同じ値を渡しても動きは変わらない
+  - wrangler の場所に合わせるのは、Linux では、kan/game を単独で `npm run dev` したときや、Vite へ移る前のゲームの `wrangler dev` と同じ場所になるため。移る前のゲームの dev.mjs が同じ値を渡しても動きは変わらない
   - Vite へ移る PR で、dev.mjs にこの設定を足す
 - ID 基盤のポートは起動のたびに空いているものを選び、ポータルの URL に環境変数で渡す。Vite へ移る前のゲームは、API のポートも同じように選んで Vite の proxy に渡す
 - Worker のデバッガーのポートは、`wrangler dev` の `--inspector-port` から `cloudflare({ inspectorPort })` へ移る。dev.mjs から環境変数で渡す
