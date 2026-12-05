@@ -237,14 +237,20 @@ dev は検索エンジンに載せない。NYORO-RIN と vegtab がこの形で�
 
 ## ローカルの開発
 
-`scripts/dev.mjs` が、ID 基盤（kan/game の `wrangler dev`）、ゲームの API（`wrangler dev`）、画面（`vite`）をまとめて起動する。TAKO-SEN で作り、ほかのゲームが写した。
+`scripts/dev.mjs` が、ID 基盤（kan/game の `wrangler dev`）と、ゲーム（`vite`）の 2 つをまとめて起動する。ゲームの画面と Worker は `@cloudflare/vite-plugin` でまとめてビルドするので、Worker は vite の中で動き、`/api` の proxy は要らない。Worker のソースを変えると HMR で反映される。dev.mjs は TAKO-SEN で作り、ほかのゲームが写した。
 
+- 2026-12-05 の時点では、どのゲームも Vite の形へ移る途中にある（kan/tako-sen#40、kan/vegtab#135、kan/nyoro-rin#22、試した記録は kan/pujan#23）。この節は移った後の形を書く。移る前のゲームは、ID 基盤、ゲームの API（`wrangler dev`）、画面（`vite`）の 3 つを起動し、Vite の proxy で `/api` を API へ送る。API の `wrangler dev` は `dist` が無いと起動しないので、初回は `npm run build` を済ませる。kan/game は Vite を入れず、`wrangler dev` のまま動かす（#16）
 - kan/game はゲームの隣（`../game`）に置く。別の場所なら `KAN_GAME_DIR` で指定する。kan/game 側で `npm install`、`npm run generate-key -- --dev-vars`、`npx wrangler d1 migrations apply DB --local` を済ませておく
-- ゲームの API は wrangler の dev registry で、別プロセスの ID 基盤（`kan-game-local`）に `ID` binding でつながる。ローカルでも本番と同じ経路で ID を発行し、ログインを省く仕組みは作らない
-- API と ID 基盤のポートは起動のたびに空いているものを選び、Vite の proxy とポータルの URL に環境変数で渡す
-- 画面のオリジンは `--var ALLOWED_ORIGINS` で API と ID 基盤へ渡す（NYORO-RIN）。`.dev.vars` にオリジンを書き足さない
+- ゲームの Worker は dev registry で、別プロセスの ID 基盤（`kan-game-local`）に `ID` binding でつながる。ローカルでも本番と同じ経路で ID を発行し、ログインを省く仕組みは作らない
+- **dev registry の場所は wrangler の場所にそろえる。** `scripts/dev.mjs` が環境変数 `CLOUDFLARE_DEV_REGISTRY_PATH` を `~/.config/.wrangler/registry` に設定する。この値を、kan/game の `wrangler dev` とゲームの `vite` の両方へ渡す
+  - 既定の場所は、`wrangler dev` が `~/.config/.wrangler/registry`、`@cloudflare/vite-plugin` が `~/.config/cloudflare/dev-registry/v5` で違う。そのままでは、ゲームの `ID` が `Worker "kan-game-local" not found` で 503 になる
+  - どちらもこの環境変数を既定より優先する。kan/pujan#23 で、wrangler 4.156.0 と 4.171.0、vite-plugin 1.72.1 と 2.0.0-rc.9 の組み合わせで確かめた
+  - wrangler の場所に合わせるのは、kan/game を単独で `npm run dev` したときや、Vite へ移る前のゲームの `wrangler dev` と同じ場所になるため。移る前のゲームの dev.mjs が同じ値を渡しても動きは変わらない
+  - Vite へ移る PR で、dev.mjs にこの設定を足す
+- ID 基盤のポートは起動のたびに空いているものを選び、ポータルの URL に環境変数で渡す。Vite へ移る前のゲームは、API のポートも同じように選んで Vite の proxy に渡す
+- Worker のデバッガーのポートは、`wrangler dev` の `--inspector-port` から `cloudflare({ inspectorPort })` へ移る。dev.mjs から環境変数で渡す
+- 画面のオリジンは `ALLOWED_ORIGINS` でゲームの Worker と ID 基盤へ渡す（NYORO-RIN）。ID 基盤へは `--var ALLOWED_ORIGINS` で渡す。ゲームの Worker へは、`cloudflare({ config })` で `vars` を上書きして渡す。この関数はビルドのときにも呼ばれるので、`command === 'serve'` のときだけ渡す（Vite へ移る前は `--var`）。`.dev.vars` にオリジンを書き足さない
 - roji が使える環境では `npm run dev:roji` で起動する。roji の URL とポータル（`localhost`）はホストが違うので、ID の Cookie を共有しない。ポータルを通して確かめるときは `npm run dev:all` で起動する
-- API の `wrangler dev` は `dist` が無いと起動しないので、初回は `npm run build` を済ませる
 
 ## テスト
 
