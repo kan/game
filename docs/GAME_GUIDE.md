@@ -249,6 +249,10 @@ dev は検索エンジンに載せない。NYORO-RIN と vegtab がこの形で�
 - ID 基盤のポートは起動のたびに空いているものを選び、ポータルの URL に環境変数で渡す。Vite へ移る前のゲームは、API のポートも同じように選んで Vite の proxy に渡す
 - Worker のデバッガーのポートは、`wrangler dev` の `--inspector-port` から `cloudflare({ inspectorPort })` へ移る。dev.mjs から環境変数で渡す
 - 画面のオリジンは `ALLOWED_ORIGINS` でゲームの Worker と ID 基盤へ渡す（NYORO-RIN）。ID 基盤へは `--var ALLOWED_ORIGINS` で渡す。ゲームの Worker へは、`cloudflare({ config })` で `vars` を上書きして渡す。この関数はビルドのときにも呼ばれるので、`command === 'serve'` のときだけ渡す（Vite へ移る前は `--var`）。`.dev.vars` にオリジンを書き足さない
+- **vite-plugin の dev では、ゲームの repo のファイルにある vars が `cloudflare({ config })` の vars より優先される。** `wrangler dev --var` とは逆になる。同じ名前があると、dev.mjs が渡す値は警告なしに使われない（kan/tako-sen#40、989c7fa で分かった）
+  - 読まれるのは `.dev.vars` で、これが無いときは `.env`、`.env.local`、`process.env` の値が使われる（wrangler の `getVarsForDev`）
+  - ゲームの dev.mjs は、自分が渡す名前（`ALLOWED_ORIGINS`、`ID_PUBLIC_KEYS` など）がこれらのファイルにあれば、名前とファイルを出して止まる。同じ名前の環境変数は、vite の子プロセスへ渡す環境から消す
+  - TAKO-SEN はこの形で入れた。渡す vars は 1 つの環境変数（`TAKO_DEV_VARS`）に JSON でまとめ、`vite.config.ts` で読む
 - roji が使える環境では `npm run dev:roji` で起動する。roji の URL とポータル（`localhost`）はホストが違うので、ID の Cookie を共有しない。ポータルを通して確かめるときは `npm run dev:all` で起動する
 
 ## テスト
