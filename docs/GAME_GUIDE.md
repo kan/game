@@ -236,23 +236,28 @@ dev は検索エンジンに載せない。NYORO-RIN と vegtab がこの形で�
 
 ## ローカルの開発
 
-`scripts/dev.mjs` が、ID 基盤（kan/game の `wrangler dev`）と、ゲーム（`vite`）の 2 つをまとめて起動する。ゲームの画面と Worker は `@cloudflare/vite-plugin` でまとめてビルドするので、Worker は vite の中で動き、`/api` の proxy は要らない。Worker のソースを変えると HMR で反映される。dev.mjs は TAKO-SEN で作り、ほかのゲームが写した。
+`scripts/dev.mjs` が、ID 基盤（kan/game の `cf dev`）と、ゲーム（`vite`）の 2 つをまとめて起動する。ゲームの画面と Worker は `@cloudflare/vite-plugin` でまとめてビルドするので、Worker は vite の中で動き、`/api` の proxy は要らない。Worker のソースを変えると HMR で反映される。dev.mjs は TAKO-SEN で作り、ほかのゲームが写した。
 
-- 2026-12-05 の時点では、どのゲームも Vite の形へ移る途中にある（kan/tako-sen#40、kan/vegtab#135、kan/nyoro-rin#22、試した記録は kan/pujan#23）。この節は移った後の形を書く。移る前のゲームは、ID 基盤、ゲームの API（`wrangler dev`）、画面（`vite`）の 3 つを起動し、Vite の proxy で `/api` を API へ送る。API の `wrangler dev` は `dist` が無いと起動しないので、初回は `npm run build` を済ませる。kan/game は Vite を入れず、`wrangler dev` のまま動かす（#16）
-- kan/game はゲームの隣（`../game`）に置く。別の場所なら `KAN_GAME_DIR` で指定する。kan/game 側で `npm install`、`npm run generate-key -- --dev-vars`、`npx wrangler d1 migrations apply DB --local` を済ませておく
+- 2026-12-05 の時点では、どのゲームも Vite の形へ移る途中にある（kan/tako-sen#40、kan/vegtab#135、kan/nyoro-rin#22、試した記録は kan/pujan#23）。この節は移った後の形を書く。移る前のゲームは、ID 基盤、ゲームの API（`wrangler dev`）、画面（`vite`）の 3 つを起動し、Vite の proxy で `/api` を API へ送る。API の `wrangler dev` は `dist` が無いと起動しないので、初回は `npm run build` を済ませる。kan/game は Vite を入れず、cf の Wrangler bundler の経路（cf が dev と build を wrangler に任せる）で動かす（#16、#23）
+- kan/game はゲームの隣（`../game`）に置く。別の場所なら `KAN_GAME_DIR` で指定する。kan/game 側で `npm install`、`npm run generate-key -- --dev-vars`、`npm run db:migrate:local` を済ませておく
+- **kan/game は `cf dev` で起動する。** kan/game には `wrangler.jsonc` が無いので、`wrangler dev` では起動できない（#23 で `cloudflare.config.ts` へ移した）
+  - dev.mjs は、kan/game の中で `npx cf dev --mode local -- <wrangler dev の引数>` を実行する（`cwd` を kan/game にする）。`--port`、`--inspector-port`、`--var` は `--` の後ろに書けば wrangler dev へそのまま渡る。`--mode local` は、下の `CLOUDFLARE_ENV` を消し忘れたときにも kan/game をローカル用の設定で起動させる
+  - ローカルの D1 は `.cloudflare/state/` に置かれる。wrangler の頃の `.wrangler/state/` は読まれないので、`npm run db:migrate:local` を当て直す
+  - 2026-12-10 に、cf 1.0.0 と wrangler 4.169.0 の `cf dev` に、vite-plugin 1.72.1 の Worker から `ID` binding で届くことを確かめた（#23）
 - ゲームの Worker は dev registry で、別プロセスの ID 基盤（`kan-game-local`）に `ID` binding でつながる。ローカルでも本番と同じ経路で ID を発行し、ログインを省く仕組みは作らない
-- **dev registry の場所は wrangler の場所にそろえる。** `scripts/dev.mjs` が環境変数 `CLOUDFLARE_DEV_REGISTRY_PATH` を `~/.config/.wrangler/registry` に設定する。この値を、kan/game の `wrangler dev` とゲームの `vite` の両方へ渡す
+- **dev registry の場所は wrangler の場所にそろえる。** `scripts/dev.mjs` が環境変数 `CLOUDFLARE_DEV_REGISTRY_PATH` を `~/.config/.wrangler/registry` に設定する。この値を、kan/game の `cf dev` とゲームの `vite` の両方へ渡す
+  - `cf dev` は内部で `wrangler dev` を動かすので、登録先は wrangler と同じ（既定は Linux で `~/.config/.wrangler/registry`）で、この環境変数が既定より優先される（#23 で確かめた）
   - Linux での既定の場所は、`wrangler dev` が `~/.config/.wrangler/registry`、`@cloudflare/vite-plugin` が `~/.config/cloudflare/dev-registry/v5` で違う。そのままでは、ゲームの `ID` が `Worker "kan-game-local" not found` で 503 になる
   - `~/.config/.wrangler/registry` は Linux での wrangler の既定の場所で、macOS と Windows では wrangler の既定の場所が違う。dev.mjs が 2 つのプロセスへ同じ値を渡すので、どの OS でも 2 つの場所はそろう（kan/nyoro-rin#22 の指摘）
   - どちらもこの環境変数を既定より優先する。kan/pujan#23 で、wrangler 4.156.0 と 4.171.0、vite-plugin 1.72.1 と 2.0.0-rc.9 の組み合わせで確かめた
   - wrangler の場所に合わせるのは、Linux では、kan/game を単独で `npm run dev` したときや、Vite へ移る前のゲームの `wrangler dev` と同じ場所になるため。移る前のゲームの dev.mjs が同じ値を渡しても動きは変わらない
   - Vite へ移る PR で、dev.mjs にこの設定を足す
-- **ゲームの dev.mjs は、シェルの `CLOUDFLARE_ENV` を子のプロセスへ渡さない。** kan/game の `wrangler dev` とゲームの `vite` の、どちらの環境からも消す（kan/vegtab#135、fdc7458）
-  - 手でデプロイしたときの値がシェルに残っていると、kan/game の `wrangler dev` もその値を読む。2 つとも wrangler.jsonc の最上位（ローカル）ではなく dev などの環境で起動し、`ID` が `kan-game-local` を見つけられなくなる
+- **ゲームの dev.mjs は、シェルの `CLOUDFLARE_ENV` を子のプロセスへ渡さない。** kan/game の `cf dev` とゲームの `vite` の、どちらの環境からも消す（kan/vegtab#135、fdc7458）
+  - 手でデプロイしたときの値がシェルに残っていると、kan/game の `cf dev` もその値を mode として読む。cf の文書には「`CLOUDFLARE_ENV` では mode を選ばない」とあるが、cf 1.0.0 の `cf dev` は `CLOUDFLARE_ENV=dev` で dev の設定（`kan-game-dev`）で起動した（#23）。kan/game が `kan-game-local` 以外で起動すると、`ID` が `kan-game-local` を見つけられなくなる
   - vite に残っていると、環境ごとのファイル（`.dev.vars.<env>`、`.env.<env>`）も読まれ、下の vars の衝突の検出から漏れる（kan/nyoro-rin 637bba6）
 - ID 基盤のポートは起動のたびに空いているものを選び、ポータルの URL に環境変数で渡す。Vite へ移る前のゲームは、API のポートも同じように選んで Vite の proxy に渡す
 - Worker のデバッガーのポートは、`wrangler dev` の `--inspector-port` から `cloudflare({ inspectorPort })` へ移る。dev.mjs から環境変数で渡す
-- 画面のオリジンは `ALLOWED_ORIGINS` でゲームの Worker と ID 基盤へ渡す（NYORO-RIN）。ID 基盤へは `--var ALLOWED_ORIGINS` で渡す。ゲームの Worker へは、`cloudflare({ config })` で `vars` を上書きして渡す。この関数はビルドのときにも呼ばれるので、`command === 'serve'` のときだけ渡す（Vite へ移る前は `--var`）。`.dev.vars` にオリジンを書き足さない
+- 画面のオリジンは `ALLOWED_ORIGINS` でゲームの Worker と ID 基盤へ渡す（NYORO-RIN）。ID 基盤へは `cf dev --mode local -- --var ALLOWED_ORIGINS:<オリジン>` で渡す。ゲームの Worker へは、`cloudflare({ config })` で `vars` を上書きして渡す。この関数はビルドのときにも呼ばれるので、`command === 'serve'` のときだけ渡す（Vite へ移る前は `--var`）。`.dev.vars` にオリジンを書き足さない
 - **vite-plugin の dev では、ゲームの repo のファイルにある vars が `cloudflare({ config })` の vars より優先される。** `wrangler dev --var` とは逆になる。同じ名前があると、dev.mjs が渡す値は警告なしに使われない（kan/tako-sen#40、989c7fa で分かった）
   - 読まれるのは `.dev.vars` で、これが無いときは `.env`、`.env.local`、`process.env` の値が使われる（wrangler の `getVarsForDev`）
   - ゲームの dev.mjs は、自分が渡す名前（`ALLOWED_ORIGINS`、`ID_PUBLIC_KEYS` など）がこれらのファイルにあれば、名前とファイルを出して止まる。同じ名前の環境変数は、vite の子プロセスへ渡す環境から消す
@@ -263,7 +268,7 @@ dev は検索エンジンに載せない。NYORO-RIN と vegtab がこの形で�
 ## テスト
 
 - コア: ルール、Solver、Generator、難易度、保存の形式。Generator の版ごとの盤面は固定ハッシュのテストで守る
-- Worker: `@cloudflare/vitest-plugin` で、Workers のランタイム（workerd）の上で動かす。設定は kan/game の `vitest.config.ts` と同じ形で、`cloudflareTest()` に `wrangler.jsonc` を読ませ、マイグレーションは `readD1Migrations` と `applyD1Migrations` で当てる。コアと画面のテストは、vitest の別の project にして Node で動かす
+- Worker: `@cloudflare/vitest-plugin` で、Workers のランタイム（workerd）の上で動かす。設定は kan/game の `vitest.config.ts` と同じ形で、`cloudflareTest()` に `wrangler.jsonc` を読ませ、マイグレーションは `readD1Migrations` と `applyD1Migrations` で当てる。kan/game は #23 から `cloudflare.config.ts` を読ませている。コアと画面のテストは、vitest の別の project にして Node で動かす
   - kan/game、TAKO-SEN、NYORO-RIN、vegtab はこの方式になっている。TAKO-SEN と NYORO-RIN は、以前は `wrangler` の `getPlatformProxy` で D1 だけを用意して Node で動かしていて、この方式へ移した（kan/tako-sen#32、kan/nyoro-rin#15）。両ゲームとも `cloudflareTest()` にはテスト用の `tests/wrangler.jsonc` を読ませ、Worker のテストのファイルを `worker` の project に列挙している
   - API を呼ぶ補助（`call`、`post`、env の差し替え）は 1 つのファイルにまとめる（kan/game の `test/helpers.ts`、NYORO-RIN の `tests/worker-env.ts`）
   - 注意は kan/game の AGENTS.md の「テスト」と「開発上の知見」にある。たとえば、旧名の `@cloudflare/vitest-pool-workers` を入れない。ローカル（miniflare）の Rate Limiting の数は、テストファイルをまたいで共有され、毎分 0 秒に 0 へ戻る
@@ -292,9 +297,9 @@ dev は検索エンジンに載せない。NYORO-RIN と vegtab がこの形で�
 1. ゲームの repo を NYORO-RIN の構成で作り、`kan-game` を依存に入れる（「依存として入れる」の節）
 2. `wrangler.jsonc` に、ローカル、dev、本番の 3 つの環境を書く（上の表）。`GameService` を `src/worker/main.ts` から export する
 3. D1（`<game>-dev`、`<game>-prod`）を作り、dev の Worker を出す
-4. kan/game の `wrangler.jsonc` の `env.dev` に、`GAME_<名前>` の service binding（`entrypoint: "GameService"`）、`GAMES` への列挙、`ALLOWED_ORIGINS` へのオリジンを足して出す。**ゲームの Worker を先に出す。** binding の先が無いと、退会が毎回 `503 deletion_incomplete` になる
+4. kan/game の `cloudflare.config.ts` の `dev` の mode の `games` に `GAME_<名前>: "<ゲームの Worker>"` を足し、`allowedOrigins` にオリジンを足して出す。`games` から、entrypoint `GameService` への service binding と `GAMES` への列挙が作られる。**ゲームの Worker を先に出す。** binding の先が無いと、退会が毎回 `503 deletion_incomplete` になる
 5. dev のポータルで退会し、ゲームの D1 の `deleted_accounts` に行が入ることを確かめる
-6. 本番も 3〜5 と同じ順で行う。ローカルの kan/game（`wrangler.jsonc` の先頭）にも binding を足すかを決める
+6. 本番も 3〜5 と同じ順で行う。ローカルの kan/game（`cloudflare.config.ts` の mode を付けないとき）にも binding を足すかを決める
 7. kan/game のポータルに載せる: `public/index.html` のゲームの一覧と、`public/assets/games/<game>.svg` のアイコン。ゲームの一覧には、本番に出したゲームだけを載せる
 8. kan/game のプライバシーポリシー（`public/privacy.html`）の「ゲームごとの記録」と「公開される情報」に、そのゲームの分を足す。本文を変えるのは利用者が承認してからで、改定は「12. 改定」に従って知らせる
 9. 鍵の入れ替えの手順（ID_DESIGN.md「鍵の管理」）の対象に、そのゲームの `ID_PUBLIC_KEYS` が入ったことを確かめる

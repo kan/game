@@ -30,7 +30,7 @@ kan-game.app の各ゲームで共通に使う匿名 ID の発行と検証の仕
 |---|---|---|---|
 | 本番 | `kan-game.app` | `kan-game` | `kan-game-prod` |
 | 開発 | `dev.kan-game.app` | `kan-game-dev` | `kan-game-dev` |
-| ローカル | `localhost` | `wrangler dev` | ローカルの D1 |
+| ローカル | `localhost` | `cf dev`（`kan-game-local`） | ローカルの D1 |
 
 1 つの Worker がポータルの画面、ID 基盤の API、アカウント画面を配る。
 ゲームの Worker と ID 基盤の Worker は、互いに Service Binding を持つ。
@@ -193,7 +193,7 @@ vegtab と同じ仕様にする。
 TAKO-SEN の開発環境の記録を本番へ移すときに使う。
 
 - 32 バイトの乱数を base64url で表した文字列。ID 基盤は SHA-256 のハッシュと ID と有効期限だけを保存する
-- 移行の作業で、手元のスクリプトがトークンとハッシュを作り、ハッシュを `wrangler d1 execute` で ID 基盤の D1 に登録する。登録の API は設けない（本書で追加）
+- 移行の作業で、手元のスクリプトがトークンとハッシュを作り、ハッシュを D1 のコマンド（R4 では `wrangler d1 execute`、今は `cf d1 query`）で ID 基盤の D1 に登録する。登録の API は設けない（本書で追加）
 - 有効期限までは、同じトークンを複数の端末で使える
 - base64url は `=` を付けない 43 文字とし、ハッシュはこの文字列の SHA-256 とする。退会の途中の ID のトークンは、入力されても切り替えずに `400 invalid_code` を返す（本書で追加）
 
@@ -299,7 +299,7 @@ CREATE INDEX migration_tokens_id ON migration_tokens (id);
 
 ## ローカルの開発
 
-`wrangler dev` に ID 基盤とゲームの設定を両方渡して起動すると、Service Binding がローカルでつながる。
+ID 基盤（`cf dev`）とゲームを別のプロセスで起動すると、dev registry を通して Service Binding がローカルでつながる（本書で更新。手順は `GAME_GUIDE.md`「ローカルの開発」）。
 ローカルでは環境変数 `COOKIE_DOMAIN` を空にし、Cookie を `localhost` だけに付ける。
 `__Secure-` の Cookie を `http://localhost` で受け付けるかはブラウザによって違うので、R1 で確かめる。
 

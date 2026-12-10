@@ -7,7 +7,7 @@ const MIGRATION_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 /**
  * POST /api/id/migration/redeem: body `{ token }`. Moves records from the
  * TAKO-SEN development environment to production. Tokens are registered by
- * the migration work with `wrangler d1 execute`, not by an API, and stay
+ * the migration work with `cf d1 query`, not by an API, and stay
  * valid on any number of devices until they expire.
  */
 export const handleRedeemMigrationToken = redeemHandler({

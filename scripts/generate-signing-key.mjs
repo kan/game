@@ -2,14 +2,14 @@
 // Generates a P-256 key pair for the ID cookie (docs/ID_DESIGN.md「鍵の管理」).
 //
 //   npm run generate-key                              Print the private and public JWK.
-//   npm run generate-key -- --dev-vars                Write .dev.vars for `wrangler dev`.
+//   npm run generate-key -- --dev-vars                Write .dev.vars for `cf dev`.
 //   npm run generate-key -- --secrets-file <path>     Write the private JWK as a
 //                                                     secrets file and print only the
 //                                                     public JWK.
 //
 // The private JWK is the ID_SIGNING_KEY secret. Prefer --secrets-file for a
 // deployed environment, so the private key never appears in terminal output:
-//   wrangler deploy --env dev --secrets-file <path>
+//   cf deploy --mode dev --no-provision --secrets-file <path>
 // The public JWK is added to ID_PUBLIC_KEYS of the ID platform and of every game.
 import { existsSync, writeFileSync } from "node:fs";
 

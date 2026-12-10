@@ -51,15 +51,18 @@ npm install "kan-game@github:kan/game#semver:^1.0.0"
 ```sh
 npm install
 npm run generate-key -- --dev-vars   # .dev.vars にローカル用の鍵を書く
-npx wrangler d1 migrations apply DB --local
-npm run dev                          # http://localhost:8787（ポータル）、/account（アカウント画面）
+npm run db:migrate:local             # ローカルの D1 にマイグレーションを当てる
+npm run dev                          # cf dev --mode local。http://localhost:8787（ポータル）、/account（アカウント画面）
 ```
+
+Worker の設定は `cloudflare.config.ts` にあり、[cf](https://developers.cloudflare.com/cf/) で起動とデプロイをする。cf は build と dev を wrangler に任せる（Wrangler bundler。build の設定は `wrangler.config.ts`）。ローカル用の設定（Worker `kan-game-local`）は `--mode local` で選ぶ。Cookie は `localhost` だけに付く。`--mode` を付けないと、cf はシェルの `CLOUDFLARE_ENV` を mode として読むので、ローカルの script は `--mode local` を明示している。
 
 画面は `public/` の静的ファイルで、ビルドは要らない。編集して読み込み直せば反映される。
 画面は `http://localhost:8787` で開く。`127.0.0.1` や別のポートで開くと、オリジンが `PORTAL_ORIGIN` と合わず、API が `origin_not_allowed` で断られる（変えるなら `.dev.vars` で `PORTAL_ORIGIN` を上書きする）。
 
-`wrangler.jsonc` の先頭の設定がローカル用で、Cookie は `localhost` だけに付く。
 別のポートで動かすゲームから ID の API を呼ぶときは、そのオリジン（例 `http://localhost:5173`）を `.dev.vars` の `ALLOWED_ORIGINS` に書く。
+
+定期実行は、`cf dev` の起動中に `curl "http://localhost:8787/cdn-cgi/local/scheduled"` で起動できる。ローカルの D1 などの状態は `.cloudflare/state/` に置かれる（wrangler の頃の `.wrangler/state/` は読まれない）。
 
 ## テスト
 
@@ -69,22 +72,24 @@ npm run typecheck   # Worker（tsconfig.json）と画面の JavaScript（tsconfi
 ```
 
 テスト用の鍵は実行のたびに `vitest.config.ts` が生成する。
-`wrangler.jsonc` を変えたら `npm run cf-typegen` で `worker-configuration.d.ts` を作り直す。
+`Env` などの型は `npm run cf-typegen`（`cf workers types`）が `.cloudflare/types/index.d.ts` に書く。生成物は repo に置かず、`npm run typecheck` が毎回作り直す。エディタで型を見るには、`npm install` の後に 1 度 `npm run cf-typegen` を実行する。
 
 ## 開発環境（dev.kan-game.app）へのデプロイ
 
-2026-10-18 に初回のデプロイを済ませた（D1 `kan-game-dev`、Worker `kan-game-dev`、カスタムドメイン `dev.kan-game.app`）。普段は次の 2 つだけでよい。
+2026-10-18 に初回のデプロイを済ませた（D1 `kan-game-dev`、Worker `kan-game-dev`、カスタムドメイン `dev.kan-game.app`）。普段は次の 2 つだけでよい。cf は wrangler と別にログインする（最初に `npx cf auth login`、確認は `npx cf auth whoami`）。
 
 ```sh
-npx wrangler d1 migrations apply DB --env dev --remote   # マイグレーションを足したとき
-npm run deploy:dev
+npm run db:migrate:dev   # マイグレーションを足したとき
+npm run deploy:dev       # cf deploy --mode dev --no-provision
 ```
+
+`cf d1 migrations apply` は D1 を名前ではなく ID で受け取り、`--local` を付けなければリモートへ当てる。ID は `cloudflare.config.ts` の `DB` にある。マイグレーションは作業ディレクトリの `./migrations` から読まれるので、npm の script（repo のルートで実行される）から当てる。
 
 署名鍵を入れ替えるときは、秘密鍵を端末に出さないよう `--secrets-file` を使う。手順の全体は設計書「鍵の管理」にある。
 
 ```sh
 npm run generate-key -- --secrets-file <一時ファイル>   # 公開鍵だけが表示される
-# 表示された公開鍵を env.dev.vars.ID_PUBLIC_KEYS の配列に足す
-npx wrangler deploy --env dev --secrets-file <一時ファイル>
+# 表示された公開鍵を cloudflare.config.ts の dev の ID_PUBLIC_KEYS の配列に足す
+npx cf deploy --mode dev --no-provision --secrets-file <一時ファイル>
 rm <一時ファイル>
 ```

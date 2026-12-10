@@ -29,7 +29,8 @@ export default defineConfig(async () => {
   return {
     plugins: [
       cloudflareTest({
-        wrangler: { configPath: "./wrangler.jsonc" },
+        // Evaluated in mode "test": the local Worker (kan-game-local).
+        config: "./cloudflare.config.ts",
         miniflare: {
           bindings: {
             ID_SIGNING_KEY: JSON.stringify(current.privateJwk),

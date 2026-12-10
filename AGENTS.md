@@ -17,18 +17,20 @@ kan-game.app のポータルと、各ゲームが共通に使う匿名 ID の基
 
 ## 技術構成とコマンド
 
-TypeScript、Cloudflare Workers、D1、Workers Rate Limiting、Vitest（`@cloudflare/vitest-plugin`）。外部のランタイム依存は持たない。
+TypeScript、Cloudflare Workers、D1、Workers Rate Limiting、Vitest（`@cloudflare/vitest-plugin`）。外部のランタイム依存は持たない。Worker の設定は `cloudflare.config.ts` に書き、[cf](https://developers.cloudflare.com/cf/) で起動とデプロイをする。cf は build と dev を wrangler に任せる（Wrangler bundler の経路。Vite は入れない。#16、#23）。
 
-| コマンド               | 用途                                                                     |
-| ---------------------- | ------------------------------------------------------------------------ |
-| `npm test`             | テスト（Workers のランタイム上で、ローカルの D1 に対して実行）           |
-| `npm run typecheck`    | 型検査（`tsc --noEmit`）                                                 |
-| `npm run format`       | Prettier で整形（`docs/` と生成ファイルは対象外）                        |
-| `npm run format:check` | Prettier で整形済みかを検査する（対象は `format` と同じ）                |
-| `npm run cf-typegen`   | `wrangler.jsonc` から `worker-configuration.d.ts` を作り直す             |
-| `npm run generate-key` | 署名鍵（P-256）を作る。`-- --dev-vars` でローカル用の `.dev.vars` を書く |
-| `npm run dev`          | `wrangler dev`（`http://localhost:8787`）                                |
-| `npm run deploy:dev`   | `dev.kan-game.app` へデプロイ                                            |
+| コマンド                                           | 用途                                                                         |
+| -------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `npm test`                                         | テスト（Workers のランタイム上で、ローカルの D1 に対して実行）               |
+| `npm run typecheck`                                | 型を作り直してから型検査（`cf-typegen` → `tsc --noEmit`）                    |
+| `npm run format`                                   | Prettier で整形（`docs/` と生成ファイルは対象外）                            |
+| `npm run format:check`                             | Prettier で整形済みかを検査する（対象は `format` と同じ）                    |
+| `npm run cf-typegen`                               | `cf workers types`。`.cloudflare/types/index.d.ts`（git の対象外）を作り直す |
+| `npm run generate-key`                             | 署名鍵（P-256）を作る。`-- --dev-vars` でローカル用の `.dev.vars` を書く     |
+| `npm run dev`                                      | `cf dev --mode local`（`http://localhost:8787`）                             |
+| `npm run db:migrate:dev` / `db:migrate:production` | リモートの D1 にマイグレーションを当てる（本番は利用者の承認を得てから）     |
+| `npm run db:migrate:local`                         | ローカルの D1 にマイグレーションを当てる                                     |
+| `npm run deploy:dev`                               | `dev.kan-game.app` へデプロイ（`cf deploy --mode dev --no-provision`）       |
 
 変更後は `npm run typecheck`、`npm test`、`npm run format:check` を通す。`.github/workflows/ci.yml` が main への push と PR で同じ 3 つを回す。ほかに `tagpr-subtree` ジョブが、`scripts/tagpr/` と tagpr の workflow が呼ぶ commit の一致を確かめる（「リリース（tagpr）」を参照）。デプロイは CI に入れず、手元で行う。依存の更新は Dependabot（`.github/dependabot.yml`）が npm と GitHub Actions のそれぞれで週に 1 度、1 本の PR にまとめて出す。
 
@@ -70,8 +72,9 @@ action の `uses:` は完全な版のタグ（`@v7.0.1`）で書き、実際に�
 | `test-vectors/id-token.json`        | `src/token.ts` の検証の結果を固定するテストベクター。照合の仕方は `test/vectors.test.ts`。ゲームへ配る                                                                                                                                                                                            |
 | `testing/`                          | ゲームがテストに使うファイル。`fake-id-platform.ts`（`IdRpc` の偽物）と `test-id-cookie.ts`（テスト用の鍵と Cookie）。本物との一致は `test/testing-kit.test.ts` で確かめる。ゲームへ配る                                                                                                          |
 | `test/`                             | テストと、テスト用の型（`env.d.ts`）、マイグレーションの適用（`apply-migrations.ts`）                                                                                                                                                                                                             |
-| `wrangler.jsonc`                    | 先頭がローカル用、`env.dev` が `dev.kan-game.app` 用                                                                                                                                                                                                                                              |
-| `worker-configuration.d.ts`         | `wrangler types` の生成物。手で編集しない                                                                                                                                                                                                                                                         |
+| `cloudflare.config.ts`              | Worker の設定（cf）。mode ごとに書く。mode なしと `test` がローカル用、`dev` が `dev.kan-game.app` 用、`production` が `kan-game.app` 用。ほかの mode は throw する                                                                                                                               |
+| `wrangler.config.ts`                | cf が wrangler に任せる build の設定（ポータルの `public/` の場所）                                                                                                                                                                                                                               |
+| `.cloudflare/`                      | cf の生成物と状態（`types/` の型、`state/` のローカルの D1 など、`output/` の build）。git の対象外                                                                                                                                                                                               |
 
 ## 実装の規約
 
@@ -83,7 +86,7 @@ action の `uses:` は完全な版のタグ（`@v7.0.1`）で書き、実際に�
 - `testing/` のファイルは、パッケージに入るファイル（`src/rpc.ts`、`src/name-rules.ts` など）だけを相対パスで import してよい
   - 名前の規則や RPC の結果（`src/name-rules.ts`、`src/names.ts`）を変えたら、`testing/fake-id-platform.ts` の偽物も合わせて直し、契約テストのケースを足す。契約テストは同じケースを本物と偽物に流して結果を比べるので、片方だけ直すと落ちる
   - トークンの形式（`src/token.ts` の `signIdToken`）を変えたら、`testing/test-id-cookie.ts` も合わせる
-- ゲームを足すときは、`GAME_<名前>` の service binding と、環境変数 `GAMES` への列挙を、環境ごと（`env.dev` と `env.production`）に両方書く。ローカル（先頭）の `GAMES` は空にしてあり、ローカルで退会の連携を確かめるときだけ足す。`GAMES` に列挙した binding が無いと退会は失敗する。足す順序とポータル、プライバシーポリシーの更新は `docs/GAME_GUIDE.md`「新しいゲームを足す手順」にある
+- ゲームを足すときは、`cloudflare.config.ts` の mode ごと（`dev` と `production`）の `games` に、`GAME_<名前>: "<ゲームの Worker>"` を両方書く。service binding と環境変数 `GAMES` への列挙は、`games()` がここから作る。ローカル（mode なし）の `GAMES` は空にしてあり、ローカルで退会の連携を確かめるときだけ `games({ ... })` に替える。`GAMES` に列挙した binding が無いと退会は失敗する。足す順序とポータル、プライバシーポリシーの更新は `docs/GAME_GUIDE.md`「新しいゲームを足す手順」にある
 - `/api/id/*` の API は `src/router.ts` の `ID_ROUTES` に足す。`POST` の限定、`Origin` の確認、鍵の読み込み、Cookie の検証はルーターが行うので、handler で繰り返さない
   - 要 ID の API は `requireId(handler)` で包んで登録する。`401 no_id` と `410 id_deleted` は `requireId` が返し、handler は ID の行（`context.account`）を受け取る。退会の途中の ID を断る API は `requireActiveId` で包む（`409 id_deleting` も返す）
   - それ以外の handler は `context.claims`（検証済みの Cookie、無ければ null）を受け取る。その ID が退会済みかは確かめていないので、要るなら `resolveAccount` を呼ぶ
@@ -150,7 +153,7 @@ action の `uses:` は完全な版のタグ（`@v7.0.1`）で書き、実際に�
 ## テスト
 
 - `vitest.config.ts` が実行のたびに鍵ペアを 3 つ生成し、binding として渡す。現在の署名鍵、ローテーションで退いた鍵（公開鍵だけ `ID_PUBLIC_KEYS` に残る）、未知の鍵。**秘密鍵をリポジトリに置かない**
-- 環境変数は `wrangler.jsonc` の先頭（ローカル用）を読み、`vitest.config.ts` の `miniflare.bindings` で開発環境の値に上書きしている
+- 環境変数は `cloudflare.config.ts` のローカル用の設定（Vitest の mode は `test`）を読み、`vitest.config.ts` の `miniflare.bindings` で開発環境の値に上書きしている
 - マイグレーションは `test/apply-migrations.ts`（setupFiles）が `applyD1Migrations` で適用する
 - HTTP の API は `handleFetch(request, { ...env, ...overrides })` で直接呼ぶ（`test/helpers.ts` の `call`）。`CF-Connecting-IP` と env の一部を差し替え、偽の `GAME_*` binding を足せるため。リクエストの組み立ての補助も `test/helpers.ts` にある
 - RPC は `import { exports } from "cloudflare:workers"` の `exports.default` から呼ぶ。ゲームの `ID` binding と同じく、本物の RPC を通る。`IdPlatform.fetch` の配線も `test/entrypoint.test.ts` で `exports.default.fetch` を通して確かめる
@@ -164,14 +167,15 @@ action の `uses:` は完全な版のタグ（`@v7.0.1`）で書き、実際に�
 2026-10-18 に R1 の雛形を作ったときに分かったこと。
 
 - **`@cloudflare/vitest-pool-workers` は `@cloudflare/vitest-plugin` に改名され、旧名は更新されない。** 旧名を入れない。設定は `cloudflareTest()` を Vite のプラグインとして渡す形で、`readD1Migrations` も同じパッケージから import する
-- `wrangler types` はオプションなしだと `vars` をリテラル型にする。テストで値を差し替えられないので `--strict-vars=false` で生成する（`npm run cf-typegen`）
-- `secrets.required` に書いた `ID_SIGNING_KEY` の型は、`wrangler types` を実行した環境に `.dev.vars` があれば `string`、無ければ省略可能（`?: string`）になる。リポジトリの `worker-configuration.d.ts` は `.dev.vars` がある状態で生成する（README の手順で最初に作る）。`loadKeys` はどちらの型でも未設定を検査している
+- `bindings.text("...")` の型は値のリテラル型になり、テストで値を差し替えられない。`cloudflare.config.ts` の `text()` は `bindings.text<string>(...)` で `string` に広げている（wrangler の頃の `--strict-vars=false` に当たる）
+- `cf workers types` の `Env` は、`cloudflare.config.ts` の型から計算される（生成物は `import("../../cloudflare.config")` を参照する）。設定を変えても型を作り直す必要は無く、作り直しが要るのは workerd の版や互換日付を変えたときだけ。全 mode の binding を合わせた型になり、dev と本番にしか無い `GAME_*` も省略可能ではない型になる。`ID_SIGNING_KEY` は `.dev.vars` の有無によらず `string`
+- `entrypoint` を文字列で書くと main module の型が推論されず、`exports.default` の型が取れない。`import * as entrypoint from "./src/index.ts" with { type: "cf-worker" }` で渡す（tsconfig の `allowImportingTsExtensions` はこのため）
 - テストの実行時に `Missing required secrets: ID_SIGNING_KEY` の警告が出るが、`miniflare.bindings` で渡しているので動作に影響しない。`.dev.vars` があると `Using secrets defined in .dev.vars` と出て読み込まれるが、同じ名前は `miniflare.bindings` が上書きする
-- `.dev.vars` の値は `wrangler.jsonc` の `vars` より優先される。ローカルの `ID_PUBLIC_KEYS` は `wrangler.jsonc` では `[]` にしておき、`.dev.vars` で与える（`wrangler dev` と curl で確認済み）
-- `d1_databases`、`ratelimits`、`secrets` は `env.dev` へ継承されないので、環境ごとに書く。Rate Limiting の `namespace_id` はアカウント内で環境ごとに別の値にする（ローカル `1001` `1002`、dev `1101` `1102`）。期間は 10 秒か 60 秒しか選べない
-- 公開鍵の一覧に署名鍵の公開鍵が無いままデプロイすると、発行した Cookie をどれも検証できず、呼ぶたびに新しい ID ができる。`env.dev` の `ID_PUBLIC_KEYS` は `[]` のまま置いてあるので、`loadKeys` が失敗させて気付けるようにしている
+- `.dev.vars` の値は `cloudflare.config.ts` の vars より優先される。ローカルの `ID_PUBLIC_KEYS` は `cloudflare.config.ts` では `[]` にしておき、`.dev.vars` で与える（wrangler の頃に `wrangler dev` と curl で、#23 で `cf dev` と curl で確かめた）
+- cf の mode は wrangler の env と違い、何も継承しない。mode ごとに Worker の全体を返す（共通の部分は `cloudflare.config.ts` の `shared` と `commonEnv` に、dev と本番の形は `deployed()` にまとめた。`GAMES` は `games` に書いた binding の順に組み立てられる）。Rate Limiting の namespace はアカウント内で mode ごとに別の値にする（ローカル `1001` `1002`、dev `1101` `1102`、本番 `1201` `1202`）。期間は 10 秒か 60 秒しか選べない
+- 公開鍵の一覧に署名鍵の公開鍵が無いままデプロイすると、発行した Cookie をどれも検証できず、呼ぶたびに新しい ID ができる。`loadKeys` は、署名鍵の `kid` が `ID_PUBLIC_KEYS` に無ければ失敗させるので、鍵を入れ忘れたまま出すと気付ける。新しい mode を足すときは、`ID_PUBLIC_KEYS` を `[]` から始める
 - 1 つのブラウザが同じ名前の Cookie を 2 つ持つことがある（host-only と `Domain=kan-game.app`）。先頭の 1 つだけを見ると、無効な方が有効な方を隠して毎回新しい ID を発行してしまうので、すべてを検証する
-- npm 11 は install script を承認制にしており、`npm install` で workerd と esbuild の postinstall が止められる。プラットフォーム別のバイナリは optional dependency として入るので、テストと `wrangler dev` は動く
+- npm 11 は install script を承認制にしており、`npm install` で workerd と esbuild の postinstall が止められる。プラットフォーム別のバイナリは optional dependency として入るので、テストと `cf dev` は動く
 - エディタの TypeScript の診断が `tsconfig.json` の `types` を読み直さず、`Env` や `cloudflare:workers` が見つからないと出し続けることがある。`npm run typecheck` の結果を正とする
   - TypeScript 7 の標準ライブラリの型は `node_modules/@typescript/typescript-<OS>-<CPU>/lib/` にある。エディタがこれを読めず、`Promise` や `Response` が見つからないと出すことがある。これも `npm run typecheck` の結果を正とする
 - Workers の `Uint8Array.fromBase64` / `toBase64` は実行時に使えるが、TypeScript 7 では型が lib の `esnext` にしかなく、`tsconfig.json` の `lib` は `ES2022`。`src/token.ts` はゲームの tsconfig でも型検査されるので、lib を変えたり型宣言を足したりせず、`btoa` / `atob` で base64url を扱っている
@@ -182,6 +186,18 @@ action の `uses:` は完全な版のタグ（`@v7.0.1`）で書き、実際に�
 - パッケージ `kan-game` は、2026-11-21 に NYORO-RIN（`e6e3cc8`）の手元で確かめた。`npm pack` した tarball を入れ、写しをパッケージからの再 export に差し替えると、`vue-tsc`、`vite build`、`wrangler deploy --dry-run`、テストが通った。ライセンス一覧のテストだけは、Worker の import するパッケージに `kan-game` が増えたことで落ちた（`docs/GAME_GUIDE.md` の「依存として入れる」）
 - miniflare の Rate Limiting は、窓を `Math.floor(Date.now() / (period * 1000))` で決める。実装は `node_modules/miniflare/dist/src/workers/ratelimit/ratelimit-object.worker.js` にある。窓は壁時計にそろうので、期間 60 秒なら毎分 0 秒にすべてのキーの数が 0 に戻る。数え始めた時刻からの 60 秒ではない。数えるのは別の Durable Object なので、テストの `vi.useFakeTimers()` では止まらない。2026-11-22 に、境目の 15ms 前から 11 回呼ぶと 11 回目も 200 になることを確かめた（kan/game#8）。`test/helpers.ts` の `avoidRateLimitRollover()` は、窓の残りが 2 秒より短ければ次の窓まで待つ
 
+### cf へ移したときに分かったこと（kan/game#23、2026-12-10。cf 1.0.0、wrangler 4.169.0）
+
+- **cf の D1 のコマンドは、データベースを ID でしか受け取らない。** 名前と binding 名は断られる。ID は UUID v4 の形か 32 桁の 16 進でなければならず、`00000000-0000-0000-0000-000000000000` も断られる。ローカルの D1 には作った ID（`00000000-0000-4000-8000-000000000000`）を書き、`cf dev` と `npm run db:migrate:local` が同じ D1 を見るようにしている。ID を書かないと `cf d1 migrations apply` に渡す値が無い
+- `cf d1 migrations apply --local` は 2 秒ほどで終わる（kan/fushihara.net#31 の「終了しない」は起きなかった）。`--local` を付けないとリモートへ当てる。`migrations_dir` は `cloudflare.config.ts` に書けないが、既定の `./migrations` と同じなので `--dir` は要らない
+- **cf の文書と違い、Wrangler bundler の経路でも `--mode` を使える。** `cf deploy --mode dev --dry-run` は dev の binding で build した。`production` という mode でも警告は出なかった
+- **`--mode` が無いと、cf は `CLOUDFLARE_ENV` を mode として読む**（文書は読まないと書いている）。`--mode` があればそちらが勝つ。Vitest の mode は、`CLOUDFLARE_ENV` があっても `test` のまま変わらない。`cloudflare.config.ts` は知らない mode で throw するので、打ち間違いでローカル用の Worker が出ていくことはない。ローカルの script（`dev`、`db:migrate:local`）は `--mode local` を明示し、シェルに残った `CLOUDFLARE_ENV` があっても、dev や本番の設定では起動しない
+- `cf deploy` は、オプションを付けないと、ID の無い binding のリソースを作る（`--provision`）。`deploy:*` は `--no-provision` を付け、作らずに失敗させる
+- `cf dev` は `.dev.vars` を読み、vars より優先する。定期実行は `curl "http://localhost:8787/cdn-cgi/local/scheduled"` で起動できる（`/cdn-cgi/local/explorer` の画面からも起動できる）
+- cf は wrangler と別にログインする（`npx cf auth login`）。未ログインでも `cf dev`、`cf deploy --dry-run`、`cf workers types` は動く。未ログインの `cf auth whoami` は、一時アカウントへのデプロイ（`--temporary-account`）を勧める文を出すが、使わない
+- `cf migrate` は、`[required]` の TODO を残したときも終了コード 0 で終わった（文書は 1 と書いている）。`package.json` の末尾の改行を消す
+- Vitest は `cloudflareTest({ config: "./cloudflare.config.ts" })` で、`miniflare.bindings`、`readD1Migrations`、`test/apply-migrations.ts` は変えずに動いた
+
 ## 進み具合
 
 - 本番環境（R3）: 2026-10-18 に Worker `kan-game`、D1 `kan-game-prod`、カスタムドメイン `kan-game.app` を作った。同日、TAKO-SEN が本番の Worker `tako` を出したので `GAME_TAKO` を足して出し直し、退会で `tako-prod` の `deleted_accounts` へ行が入ることを確かめた。予行の移行データも取り込んで確かめた
@@ -191,7 +207,7 @@ action の `uses:` は完全な版のタグ（`@v7.0.1`）で書き、実際に�
 
 - 済: Worker と D1 の雛形、`POST /api/id/session`、鍵の生成スクリプト、引き継ぎコード、復旧コード、引き継ぎ用トークンの入力、退会、ゲームとの RPC（名前の取得と登録）、期限切れの行を消す定期実行と止まった退会のやり直し、検証用のテストベクター、テスト
 - `dev.kan-game.app` へのデプロイ: 2026-10-18 に済（API、ポータル、規約の下書き）
-- TAKO-SEN との接続（R2）: `env.dev` の `GAME_TAKO`（Worker `tako-dev` の entrypoint `GameService`）は 2026-10-18 から有効。dev のポータルで退会すると、`tako-dev` の D1 の `deleted_accounts` へ行が入ることを確かめた。本番の Worker `tako`（D1 `tako-prod`）とのつなぎ方は、上の「本番環境（R3）」にある
+- TAKO-SEN との接続（R2）: dev の `GAME_TAKO`（Worker `tako-dev` の entrypoint `GameService`）は 2026-10-18 から有効。dev のポータルで退会すると、`tako-dev` の D1 の `deleted_accounts` へ行が入ることを確かめた。本番の Worker `tako`（D1 `tako-prod`）とのつなぎ方は、上の「本番環境（R3）」にある
   - binding の先の Worker が無いまま kan/game を出すと、退会が毎回 `503 deletion_incomplete` になる。ゲームを足すときは、ゲームの Worker を先に出す
 - ポータルとアカウント画面: 2026-10-18 に済。ローカルで、Playwright の 3 つのコンテキストを端末に見立てて、引き継ぎ、復旧、退会を確認した
 - 利用規約とプライバシーポリシー: 2026-10-18 に下書きを書き、利用者が確かめて直した。2026-10-19（制定日）に本番で公開した
