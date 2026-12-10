@@ -5,8 +5,8 @@ kan/game の本番環境を作り、動かすための手順。
 
 | 項目 | 値 |
 |---|---|
-| Worker | `kan-game`（`wrangler.jsonc` の `env.production`） |
-| D1 | `kan-game-prod` |
+| Worker | `kan-game`（`cloudflare.config.ts` の `production` の mode） |
+| D1 | `kan-game-prod`（ID `9c10d958-7e52-4632-aa17-b77bd0359554`） |
 | ホスト | `kan-game.app`（カスタムドメイン） |
 | Cookie | `__Secure-kg_id`（`Domain=kan-game.app`） |
 | `iss` | `kan-game.app` |
@@ -20,20 +20,22 @@ NYORO-RIN は、`GAME_NYORO` を足して dev と本番へ 2026-11-14 に出し�
 
 **ゲームを足すときは、そのゲームの Worker が `GameService` 付きで出てから `GAME_<名前>` 付きで出す。** 先に出すと entrypoint が無く、退会が毎回 `503 deletion_incomplete` になる（1 の 5 と同じ理由）。dev も同じ。
 
+コマンドは cf（kan/game#23）で書く。cf は wrangler と別にログインする（`npx cf auth login`、確認は `npx cf auth whoami`）。D1 のコマンドは、データベースを名前ではなく ID で受け取る。`--local` を付けなければリモートへ当てる。
+
 ## 1. 初回の作成（R3）
 
-2026-10-18 に手順 1〜5 を済ませた（D1 `9c10d958-…`、署名鍵の `kid` は `2026-10-18-ccfc63`）。同日、3 の予行の取り込み（11 人分）も済ませた。
+2026-10-18 に手順 1〜5 を済ませた（D1 `9c10d958-…`、署名鍵の `kid` は `2026-10-18-ccfc63`）。同日、3 の予行の取り込み（11 人分）も済ませた。当時は wrangler で行った。下のコマンドは cf に書き換えたもので、この手順では試していない。
 
 TAKO-SEN の本番 Worker `tako` と kan-game は、互いを service binding で指す。
 kan-game を `GAME_TAKO` なしで先に出し、`tako` が出てから `GAME_TAKO` 付きで出し直す。
 
-1. D1 を作り、表示された `database_id` を `env.production` の `d1_databases` に書く
+1. D1 を作り、表示された ID を `cloudflare.config.ts` の `production` の `DB` に書く
 
    ```sh
-   npx wrangler d1 create kan-game-prod
+   npx cf d1 create --name kan-game-prod
    ```
 
-2. 本番の署名鍵を作る。秘密鍵は一時ファイルにだけ書かれ、端末には公開鍵だけが表示される。公開鍵を `env.production.vars.ID_PUBLIC_KEYS` の配列に書き、TAKO-SEN にも渡す（`tako` の `ID_PUBLIC_KEYS` に写す）
+2. 本番の署名鍵を作る。秘密鍵は一時ファイルにだけ書かれ、端末には公開鍵だけが表示される。公開鍵を `cloudflare.config.ts` の `production` の `ID_PUBLIC_KEYS` の配列に書き、TAKO-SEN にも渡す（`tako` の `ID_PUBLIC_KEYS` に写す）
 
    ```sh
    npm run generate-key -- --secrets-file <一時ファイル>
@@ -42,23 +44,21 @@ kan-game を `GAME_TAKO` なしで先に出し、`tako` が出てから `GAME_TA
 3. スキーマを適用する
 
    ```sh
-   npx wrangler d1 migrations apply DB --env production --remote
+   npm run db:migrate:production
    ```
 
 4. 秘密鍵を secret として登録しながら出し、一時ファイルを消す
 
    ```sh
-   npx wrangler deploy --env production --secrets-file <一時ファイル>
+   npx cf deploy --mode production --no-provision --secrets-file <一時ファイル>
    rm <一時ファイル>
-   npx wrangler secret list --env production   # ID_SIGNING_KEY が secret_text であること
+   npx cf workers secrets list --worker kan-game   # ID_SIGNING_KEY が secret_text であること
    ```
 
-5. TAKO-SEN が `tako` を出したら、`env.production` に `GAME_TAKO` を足して出し直す
+5. TAKO-SEN が `tako` を出したら、`cloudflare.config.ts` の `production` に `GAME_TAKO` を足して出し直す
 
-   ```jsonc
-   "services": [{ "binding": "GAME_TAKO", "service": "tako", "entrypoint": "GameService" }],
-   // vars
-   "GAMES": "GAME_TAKO",
+   ```ts
+   games: { GAME_TAKO: "tako" },   // GAMES もここから組み立てられる
    ```
 
    ```sh
@@ -70,9 +70,13 @@ kan-game を `GAME_TAKO` なしで先に出し、`tako` が出てから `GAME_TA
 ## 2. 普段の更新
 
 ```sh
-npx wrangler d1 migrations apply DB --env production --remote   # マイグレーションを足したとき
-npm run deploy:production
+npm run db:migrate:production   # マイグレーションを足したとき
+npm run deploy:production       # cf deploy --mode production --no-provision
 ```
+
+`db:migrate:production` は repo のルートの `migrations/` を当てる。`npx cf d1 migrations apply` を直接実行すると、作業ディレクトリの `./migrations` を読むので、ほかのディレクトリからは何も当たらない。
+
+`--mode` の値を打ち間違えると、`cloudflare.config.ts` が `Unknown mode` で止める。`--mode` を付けないと、ローカル用の設定（Worker `kan-game-local`）になるので、本番へは `npm run deploy:production` で出す。`--no-provision` は、ID の無い binding があっても新しいリソースを作らず、失敗させる。
 
 `deploy:production` は、出し終えたら `production` タグを今のコミット（HEAD）へ動かし、出した日時のタグ `production-<UTC の日時>` も足して push する（`tag:production`）。kan/dotfiles の `gh-blog-diff` が、本番に出た変更をこれらのタグから拾うため。コミットしてから出す。タグの push だけが失敗したときは、出したコミットで `npm run tag:production` を実行し直す。
 
@@ -80,11 +84,15 @@ npm run deploy:production
 
 ## 3. 移行データの取り込み（R3 の予行と R4 の本番）
 
-TAKO-SEN の移行スクリプトが作る SQL を `wrangler d1 execute` で流す。
+TAKO-SEN の移行スクリプトが作る SQL を `cf d1 query` で流す（当時は `wrangler d1 execute --file` で流した）。cf には SQL ファイルを渡すオプションが無いので、中身を `--sql` に渡す。
 
 ```sh
-npx wrangler d1 execute kan-game-prod --env production --remote --file <SQL ファイル>
+npx cf d1 query 9c10d958-7e52-4632-aa17-b77bd0359554 --sql "$(cat <SQL ファイル>)"
 ```
+
+Linux では 1 つの引数が 128 KiB までなので、それより大きいファイルはシェルが `Argument list too long` で断る。大きいときは、ファイルを 128 KiB 未満に分け、`ids`、`names`、`migration_tokens` の順を保って流す（R4 の 11 人分は数 KiB だった）。
+
+**この節より後の `cf d1 query` は、`--local` を付けないので本番の D1 へ当たる。** wrangler の頃と違い `--remote` は要らない。ローカルで試すときは、ID をローカルの `00000000-0000-4000-8000-000000000000` に替え、`--local` を付ける。
 
 SQL は次の前提を満たすこと。満たさない行は、取り込めても ID 基盤が正しく扱えない。
 
@@ -98,7 +106,7 @@ SQL は次の前提を満たすこと。満たさない行は、取り込めて�
 取り込んだら、件数を確かめる。
 
 ```sh
-npx wrangler d1 execute kan-game-prod --env production --remote --command "SELECT (SELECT COUNT(*) FROM ids) AS ids, (SELECT COUNT(*) FROM names) AS names, (SELECT COUNT(*) FROM migration_tokens) AS tokens"
+npx cf d1 query 9c10d958-7e52-4632-aa17-b77bd0359554 --sql "SELECT (SELECT COUNT(*) FROM ids) AS ids, (SELECT COUNT(*) FROM names) AS names, (SELECT COUNT(*) FROM migration_tokens) AS tokens"
 ```
 
 ## 4. R4 の前に空に戻す
@@ -107,7 +115,7 @@ R3 の予行で入れたデータを、R4 の本番の取り込みの前に消�
 `ids` を消すと、外部キーの `ON DELETE CASCADE` で `names`、`transfer_codes`、`recovery_codes`、`migration_tokens` も消える。
 
 ```sh
-npx wrangler d1 execute kan-game-prod --env production --remote --command "DELETE FROM ids"
+npx cf d1 query 9c10d958-7e52-4632-aa17-b77bd0359554 --sql "DELETE FROM ids"
 ```
 
 - 消したら、3 の件数の確認で、どれも 0 になったことを確かめる
@@ -145,7 +153,7 @@ npx wrangler d1 execute kan-game-prod --env production --remote --command "DELET
 1. kan/game 側で、その ID の名前の行を消す。ID は残るので、引き継ぎコード、復旧コード、ゲームの記録はそのまま使える
 
    ```sh
-   npx wrangler d1 execute kan-game-prod --env production --remote --command "DELETE FROM names WHERE id = '<ID>'"
+   npx cf d1 query 9c10d958-7e52-4632-aa17-b77bd0359554 --sql "DELETE FROM names WHERE id = '<ID>'"
    ```
 
 2. TAKO-SEN 側で、プロフィールの名前を仮の文字列に替えて同意を外す（TAKO-SEN の `docs/DEPLOY_PROD.md`「ゲーム名への対応」）。`WHERE` に元の名前を入れる。1 と 2 のあいだに本人が名前を決め直したとき、新しい名前を上書きしないため
@@ -157,14 +165,20 @@ npx wrangler d1 execute kan-game-prod --env production --remote --command "DELET
 
 ### 障害時の復旧
 
-- Worker: 版を戻す。版の一覧は `npx wrangler versions list --env production` で見て、`npx wrangler rollback <版の ID> --env production` で戻す
+- Worker: 版を戻す。cf には wrangler の `rollback` に当たるコマンドが無いので、戻す版へ通信の 100% を向けるデプロイを作る
+
+  ```sh
+  npx cf workers versions list --worker kan-game   # 版の一覧
+  npx cf workers deployments create --worker kan-game --strategy percentage --versions '[{"version_id":"<版の ID>","percentage":100}]'
+  ```
+
   - **鍵の入れ替え（`ID_DESIGN.md`「鍵の管理」）より前の版へ戻さない。** 戻した版の `ID_PUBLIC_KEYS` に、新しい `kid` が無い。新しい鍵で署名された Cookie を検証できず、その端末は新しい ID を受け取り、元の ID を失う
   - 版を戻しても D1 のスキーマは戻らない。マイグレーションを当てた後に戻すときは、古い版がそのスキーマで動くかを確かめる
 - D1: Time Travel で戻す。その時刻より後の書き込みは消えるので、利用者の承認を得てから行う
 
   ```sh
-  npx wrangler d1 time-travel info kan-game-prod --env production   # 現在の地点
-  npx wrangler d1 time-travel restore kan-game-prod --env production --timestamp <時刻>
+  npx cf d1 time-travel get-bookmark 9c10d958-7e52-4632-aa17-b77bd0359554   # 現在の地点
+  npx cf d1 time-travel restore 9c10d958-7e52-4632-aa17-b77bd0359554 --timestamp <時刻>
   ```
 - **`kan-game-prod` と `tako-prod` を片方だけ戻すと、ID と名前が食い違う。** 戻すときは、両方を同じ時刻へ戻すか、食い違いを確かめる
   - `kan-game-prod` だけを戻すと、その時刻より後に作られた ID は行が無くなる。Cookie の署名は有効なので、kan/game はその ID を退会済みとして扱う（`410 id_deleted` で Cookie を消す）。本人は次に開いたときに新しい ID を受け取り、`tako-prod` に残った記録には戻れない。その後に決めた名前も消え、ほかの人が取れるようになる
