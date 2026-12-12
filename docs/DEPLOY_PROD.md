@@ -173,6 +173,7 @@ npx cf d1 query 9c10d958-7e52-4632-aa17-b77bd0359554 --sql "DELETE FROM ids"
   ```
 
   - **鍵の入れ替え（`ID_DESIGN.md`「鍵の管理」）より前の版へ戻さない。** 戻した版の `ID_PUBLIC_KEYS` に、新しい `kid` が無い。新しい鍵で署名された Cookie を検証できず、その端末は新しい ID を受け取り、元の ID を失う
+  - 戻す版を出した後に `ID_SIGNING_KEY` を替えていると、`cf workers deployments create` は断られる（API のエラー 10220）。wrangler の `rollback` は続けるかを尋ねたが、cf は尋ねない。戻す版の `ID_PUBLIC_KEYS` に新しい `kid` があることを `npx cf workers versions get <版の ID> --worker kan-game` で確かめてから、`--bypass-deployment-checks` を付けて実行し直す。`kid` が無ければ、付けて通さない
   - 版を戻しても D1 のスキーマは戻らない。マイグレーションを当てた後に戻すときは、古い版がそのスキーマで動くかを確かめる
 - D1: Time Travel で戻す。その時刻より後の書き込みは消えるので、利用者の承認を得てから行う
 
