@@ -1,5 +1,7 @@
 node_modules/
 .wrangler/
+# cf: build output, local state (D1 and the rate limits) and generated types
+.cloudflare/
 .dev.vars*
 .env*
 .playwright-mcp/

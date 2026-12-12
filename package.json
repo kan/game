@@ -20,23 +20,27 @@
     "test-vectors/"
   ],
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy:dev": "wrangler deploy --env dev",
-    "deploy:production": "wrangler deploy --env production && npm run tag:production",
+    "dev": "cf dev --mode local",
+    "db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --mode local",
+    "db:migrate:dev": "cf d1 migrations apply bcfe7af2-d732-45bd-a2ac-00c19dd36bc8 --mode dev",
+    "db:migrate:production": "cf d1 migrations apply 9c10d958-7e52-4632-aa17-b77bd0359554 --mode production",
+    "deploy:dev": "cf deploy --mode dev --no-provision",
+    "deploy:production": "cf deploy --mode production --no-provision && npm run tag:production",
     "tag:production": "node -e \"const{execSync:x}=require('child_process');const t='production-'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15);x('git tag -f production');x('git tag '+t);x('git push -f origin refs/tags/production refs/tags/'+t,{stdio:'inherit'})\"",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.public.json",
+    "typecheck": "cf workers types && tsc --noEmit && tsc -p tsconfig.public.json",
     "test": "vitest run",
-    "cf-typegen": "wrangler types --strict-vars=false",
+    "cf-typegen": "cf workers types",
     "generate-key": "node scripts/generate-signing-key.mjs",
     "generate-vectors": "node scripts/generate-test-vectors.mjs && prettier --write test-vectors",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "engines": {
-    "node": ">=22.18"
+    "node": "^22.23.0 || ^24.22.0 || >=26.12.0"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.0",
+    "cf": "^1.0.0",
     "prettier": "^3.10.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
