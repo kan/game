@@ -79,6 +79,7 @@ npm install "kan-game@github:kan/game#semver:^1.0.0"
 | `kan-game/token` | `src/token.ts` | Cookie の検証 |
 | `kan-game/rpc` | `src/rpc.ts` | `ID` binding の型と `GameService` の契約 |
 | `kan-game/name-rules` | `src/name-rules.ts` | 名前の規則（「名前」の節） |
+| `kan-game/games` | `src/games.ts` | ゲームの一覧と、姉妹作とポータルの URL（「姉妹作への導線」の節） |
 | `kan-game/testing/fake-id-platform` | `testing/fake-id-platform.ts` | テスト用の `IdRpc` の偽物 |
 | `kan-game/testing/test-id-cookie` | `testing/test-id-cookie.ts` | テスト用の鍵と Cookie |
 | `kan-game/test-vectors/id-token.json` | `test-vectors/id-token.json` | `token.ts` の検証の結果を固定するテストベクター |
@@ -201,6 +202,17 @@ TAKO-SEN、NYORO-RIN、vegtab は、2026-11-22 に写しからパッケージへ
   - 同じ `name@version` は 1 件にまとめる。ライセンスのファイルは名前の順にすべて読み、同じ本文は 1 回にする
 - Service Worker に入る workbox のパッケージは手で並べるので、`scripts/check-sw-licenses.ts` で `dist/workbox-*.js` と突き合わせ、ずれたら build を失敗させる
 
+### 姉妹作への導線
+
+ゲームの TOP から、ほかのゲームとポータルへ移れるようにする。一覧とアイコンは `kan-game/games` から取り、ゲームの側で写さない。
+
+- ヘッダーの隅に kan-game.app のロゴを置き、`portalUrl(location.hostname)` へリンクする
+- TOP のメニューの下に「ほかのゲーム」として、`otherGames(<自分の id>)` のアイコン（`iconUrl(game)`）とタイトルを並べ、`gameUrl(game, location.hostname)` へリンクする。末尾に「すべてのゲーム」としてポータルへのリンクを置く
+- `gameUrl` と `portalUrl` は、本番のホストで開いたページからは本番へ、dev と localhost からは dev へリンクする
+- 置くのは TOP だけにする。プレイ中の画面には置かない（遊んでいる途中の誤タップを防ぐため）
+- アイコンは data URL なので、ほかのオリジンを読まず、オフラインでも欠けない。今のゲームの CSP（「応答のヘッダー」の節）は `img-src` を持たないので、そのまま表示できる。CSP に `img-src` か `default-src` を足すときは `data:` を含める
+- ゲームが足されたら、`kan-game` の版を上げると並びに出る。ゲームの側のコードは変えなくてよい
+
 ### ID とオンライン（`src/ui/auth.ts`）
 
 - 起動時と `online` イベントで `POST /api/id/session` を呼ぶ
@@ -300,7 +312,8 @@ dev は検索エンジンに載せない。NYORO-RIN と vegtab がこの形で�
 4. kan/game の `cloudflare.config.ts` の `dev` の mode の `games` に `GAME_<名前>: "<ゲームの Worker>"` を足し、`allowedOrigins` にオリジンを足して出す。`games` から、entrypoint `GameService` への service binding と `GAMES` への列挙が作られる。**ゲームの Worker を先に出す。** binding の先が無いと、退会が毎回 `503 deletion_incomplete` になる
 5. dev のポータルで退会し、ゲームの D1 の `deleted_accounts` に行が入ることを確かめる
 6. 本番も 3〜5 と同じ順で行う。ローカルの kan/game（`cloudflare.config.ts` の mode を付けないとき）にも binding を足すかを決める
-7. kan/game のポータルに載せる: `public/index.html` のゲームの一覧と、`public/assets/games/<game>.svg` のアイコン。ゲームの一覧には、本番に出したゲームだけを載せる
+7. kan/game のポータルに載せる: `public/index.html` のゲームの一覧、`public/assets/lib.js` の `GAME_HOSTS`、`public/assets/games/<game>.svg` のアイコン。同じ内容を `src/games.ts`（`kan-game/games`）にも足し、CHANGELOG に書いてリリースする。ゲームの一覧には、本番に出したゲームだけを載せる
+   - リリースしたら、ほかのゲームの `kan-game` の版を上げる。上げるまで、ほかのゲームの姉妹作の並びに出ない
 8. kan/game のプライバシーポリシー（`public/privacy.html`）の「ゲームごとの記録」と「公開される情報」に、そのゲームの分を足す。本文を変えるのは利用者が承認してからで、改定は「12. 改定」に従って知らせる
 9. 鍵の入れ替えの手順（ID_DESIGN.md「鍵の管理」）の対象に、そのゲームの `ID_PUBLIC_KEYS` が入ったことを確かめる
 
