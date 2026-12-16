@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-16
+
 ### Added
 
 - ゲームの TOP に姉妹作への導線を置くために、`kan-game/games` を足した。kan-game.app のゲームの一覧
@@ -30,5 +32,6 @@
   `kan-game/testing/test-id-cookie`、`kan-game/test-vectors/id-token.json` を import する
   （[#3](https://github.com/kan/game/issues/3)）
 
+[1.1.0]: https://github.com/kan/game/releases/tag/v1.1.0
 [1.0.1]: https://github.com/kan/game/releases/tag/v1.0.1
 [1.0.0]: https://github.com/kan/game/releases/tag/v1.0.0
