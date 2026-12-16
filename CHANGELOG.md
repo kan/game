@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- ゲームの TOP に姉妹作への導線を置くために、`kan-game/games` を足した。kan-game.app のゲームの一覧
+  （タイトル、一言の説明、本番と dev のホスト、アイコンの SVG）を持つ。関数は次の 4 つ
+  - `gameUrl` / `portalUrl`: 開いているページの環境（本番、dev）に合わせて、姉妹作とポータルの URL を返す
+  - `otherGames`: 自分以外のゲームを返す
+  - `iconUrl`: アイコンを data URL にする
+
 ## [1.0.1] - 2026-11-22
 
 ### Changed

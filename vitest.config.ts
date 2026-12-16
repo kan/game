@@ -1,3 +1,4 @@
+import { readdir, readFile } from "node:fs/promises";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
@@ -25,6 +26,20 @@ export default defineConfig(async () => {
   // Not in ID_PUBLIC_KEYS: a cookie signed with it must be rejected.
   const unknown = await generateKeyPair("test-unknown");
   const migrations = await readD1Migrations("./migrations");
+  // The portal's copy of the game list, checked against src/games.ts: the
+  // tests run in workerd, which cannot read the repository's files.
+  const portalIndex = await readFile("./public/index.html", "utf8");
+  const gameIconDir = "./public/assets/games";
+  const portalIcons = Object.fromEntries(
+    await Promise.all(
+      (await readdir(gameIconDir))
+        .filter((file) => file.endsWith(".svg"))
+        .map(async (file) => [
+          file.replace(/\.svg$/, ""),
+          await readFile(`${gameIconDir}/${file}`, "utf8"),
+        ]),
+    ),
+  );
 
   return {
     plugins: [
@@ -48,6 +63,8 @@ export default defineConfig(async () => {
             TEST_PREVIOUS_SIGNING_KEY: JSON.stringify(previous.privateJwk),
             TEST_UNKNOWN_SIGNING_KEY: JSON.stringify(unknown.privateJwk),
             TEST_MIGRATIONS: migrations,
+            TEST_PORTAL_INDEX: portalIndex,
+            TEST_PORTAL_ICONS: portalIcons,
           },
         },
       }),
