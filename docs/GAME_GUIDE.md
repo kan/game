@@ -204,7 +204,13 @@ TAKO-SEN、NYORO-RIN、vegtab は、2026-11-22 に写しからパッケージへ
 
 ### 姉妹作への導線
 
-ゲームの画面から、ほかのゲームとポータルへ移れるようにする。一覧とアイコンは `kan-game/games` から取り、ゲームの側で写さない。今の実装は NYORO-RIN にある（kan/nyoro-rin@5fe1527 の `src/ui/OtherGamesBar.vue`、`src/ui/other-games.ts`、`src/styles.css` の `.other-games`）。置き場所の取り決めは、同じ repo の `docs/DESIGN.md`「21.3 ほかのゲーム」にある。
+ゲームの画面から、ほかのゲームとポータルへ移れるようにする。一覧とアイコンは `kan-game/games` から取り、ゲームの側で写さない。3 つのゲームが実装している。置き場所の取り決めは、各 repo の `docs/DESIGN.md` にある。
+
+| ゲーム    | 実装                                                                                                    | 取り決め                                |
+| --------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| NYORO-RIN | kan/nyoro-rin@5fe1527 の `src/ui/OtherGamesBar.vue`、`src/ui/other-games.ts`、`src/styles.css` の `.other-games` | 「21.3 ほかのゲーム」                   |
+| TAKO-SEN  | kan/tako-sen@7b734c3 の `src/ui/OtherGamesBar.vue`、`src/ui/other-games.ts`、`src/styles.css` の `.other-games` | 「19. クリアと統計」の末尾 |
+| Vege-Table | kan/vegtab@ac720ce の `src/ui/components/OtherGamesBar.vue`、`src/ui/lib/otherGames.ts`               | 「2.1 ほかのゲームへの導線」            |
 
 - 「ほかのゲーム」の行に、`otherGames(<自分の id>)` のアイコン（`iconUrl(game)`）とタイトルを並べ、`gameUrl(game, location.hostname)` へリンクする。説明はリンクの `title` に入れる。末尾に「すべてのゲーム」としてポータルへのリンクを置く
 - `gameUrl` と `portalUrl` は、本番のホストで開いたページからは本番へ、dev と localhost からは dev へリンクする。手元の開発で横に起動した kan/game のポータルを指したいときは、ポータルの URL をゲームの側で作ってよい（NYORO-RIN は `src/ui/auth.ts` の `portalUrl`）
@@ -213,9 +219,22 @@ TAKO-SEN、NYORO-RIN、vegtab は、2026-11-22 に写しからパッケージへ
   - 誤タップを防ぐため、操作欄とは罫線で分け、文字（caption の大きさ）とアイコン（20px）を小さく、色を薄くする
   - 1 行に保つため、この行では「ほかのゲーム」のラベルを出さない。ゲームが増えて幅に収まらないときは、折り返さず横にスクロールさせる
   - READY など、盤面を覆う画面を出している間は `inert` にする
-- 画面の高さが足りない端末では、プレイ画面に置かず、メニュー（TOP にあたる場所）に置く。両方を描画しておき、CSS のメディアクエリで片方だけを出す。メニューの中ではラベルを出し、折り返してよい
-  - 「足りない」の条件は画面の構成で変わるので、ゲームごとに測って決める。行を足しても盤面が小さくならない高さを、幅ごとに実測する
-  - NYORO-RIN の条件は `(max-height: 599px), (min-width: 431px) and (max-height: 719px)`。行（37px）を足しても盤面が小さくならない高さは、幅 320px で 465px、430px で 575px、最大の幅 560px で 705px だった
+- プレイ画面とは別に HOME（TOP）を持つゲームは、HOME にも行を出す。HOME の行は画面の高さによらず常に出し、ラベルを出して折り返してよい（Vege-Table はカレンダーの下）
+- 画面の高さが足りない端末では、プレイ画面の行を CSS のメディアクエリで隠す
+  - HOME を持たないゲーム（NYORO-RIN、TAKO-SEN）は、行をメニューへ移す。両方を描画しておき、メディアクエリで片方だけを出す。メニューの中ではラベルを出し、折り返してよい
+  - HOME を持つゲーム（Vege-Table）は、プレイ画面の行だけを隠し、メニューへは移さない。HOME に常に出ているため
+- 「足りない」の条件は画面の構成で変わるので、ゲームごとに幅ごとの高さを測って決める。盤面の大きさが画面の高さで変わるゲームは「行を足しても盤面が小さくならない高さ」を、幅だけで決まるゲームは「行を足しても画面がスクロールしない高さ」を測る
+
+  | ゲーム     | 測ったもの                 | 行の高さ | 条件                                                                                                   |
+  | ---------- | -------------------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+  | NYORO-RIN  | 盤面が小さくならない高さ   | 37px     | `(max-height: 599px), (min-width: 431px) and (max-height: 719px)`                                      |
+  | TAKO-SEN   | 画面がスクロールしない高さ | 49px     | `(max-height: 652px), (min-width: 431px) and (max-height: 782px)`                                      |
+  | Vege-Table | 盤面が小さくならない高さ   | 47px     | `(max-height: 615px), (min-width: 376px) and (max-height: 670px), (min-width: 431px) and (max-height: 719px)` |
+
+  - NYORO-RIN で測った高さは、幅 320px で 465px、430px で 575px、最大の幅 560px で 705px
+  - Vege-Table で測った高さは、幅 320px で 585px、375px で 616px、430px で 671px、最大の幅 480px で 720px
+  - TAKO-SEN で測った高さは、幅 320px で 561px、430px で 653px、最大の幅 560px で 783px
+
 - アイコンは data URL なので、ほかのオリジンを読まず、オフラインでも欠けない。今のゲームの CSP（「応答のヘッダー」の節）は `img-src` を持たないので、そのまま表示できる。CSP に `img-src` か `default-src` を足すときは `data:` を含める
 - ゲームが足されたら、`kan-game` の版を上げると並びに出る。ゲームの側のコードは変えなくてよい
 
