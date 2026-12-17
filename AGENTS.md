@@ -73,7 +73,7 @@ action の `uses:` は完全な版のタグ（`@v7.0.1`）で書き、実際に�
 | `test-vectors/id-token.json`        | `src/token.ts` の検証の結果を固定するテストベクター。照合の仕方は `test/vectors.test.ts`。ゲームへ配る                                                                                                                                                                                              |
 | `testing/`                          | ゲームがテストに使うファイル。`fake-id-platform.ts`（`IdRpc` の偽物）と `test-id-cookie.ts`（テスト用の鍵と Cookie）。本物との一致は `test/testing-kit.test.ts` で確かめる。ゲームへ配る                                                                                                            |
 | `test/`                             | テストと、テスト用の型（`env.d.ts`）、マイグレーションの適用（`apply-migrations.ts`）                                                                                                                                                                                                               |
-| `cloudflare.config.ts`              | Worker の設定（cf）。mode ごとに書く。mode なしと `test` がローカル用、`dev` が `dev.kan-game.app` 用、`production` が `kan-game.app` 用。ほかの mode は throw する                                                                                                                                 |
+| `cloudflare.config.ts`              | Worker の設定（cf）。mode ごとに書く。`local`、mode なし、`test` がローカル用、`dev` が `dev.kan-game.app` 用、`production` が `kan-game.app` 用。ほかの mode は throw する                                                                                                                         |
 | `wrangler.config.ts`                | cf が wrangler に任せる build の設定（ポータルの `public/` の場所）                                                                                                                                                                                                                                 |
 | `.cloudflare/`                      | cf の生成物と状態（`types/` の型、`state/` のローカルの D1 など、`output/` の build）。git の対象外                                                                                                                                                                                                 |
 
@@ -88,7 +88,7 @@ action の `uses:` は完全な版のタグ（`@v7.0.1`）で書き、実際に�
 - `testing/` のファイルは、パッケージに入るファイル（`src/rpc.ts`、`src/name-rules.ts` など）だけを相対パスで import してよい
   - 名前の規則や RPC の結果（`src/name-rules.ts`、`src/names.ts`）を変えたら、`testing/fake-id-platform.ts` の偽物も合わせて直し、契約テストのケースを足す。契約テストは同じケースを本物と偽物に流して結果を比べるので、片方だけ直すと落ちる
   - トークンの形式（`src/token.ts` の `signIdToken`）を変えたら、`testing/test-id-cookie.ts` も合わせる
-- ゲームを足すときは、`cloudflare.config.ts` の mode ごと（`dev` と `production`）の `games` に、`GAME_<名前>: "<ゲームの Worker>"` を両方書く。service binding と環境変数 `GAMES` への列挙は、`games()` がここから作る。ローカル（mode なし）の `GAMES` は空にしてあり、ローカルで退会の連携を確かめるときだけ `games({ ... })` に替える。`GAMES` に列挙した binding が無いと退会は失敗する。足す順序とポータル、プライバシーポリシーの更新は `docs/GAME_GUIDE.md`「新しいゲームを足す手順」にある
+- ゲームを足すときは、`cloudflare.config.ts` の mode ごと（`dev` と `production`）の `games` に、`GAME_<名前>: "<ゲームの Worker>"` を両方書く。service binding と環境変数 `GAMES` への列挙は、`games()` がここから作る。ローカル（`local`、mode なし、`test`）の `GAMES` は空にしてあり、ローカルで退会の連携を確かめるときだけ `games({ ... })` に替える。`GAMES` に列挙した binding が無いと退会は失敗する。足す順序とポータル、プライバシーポリシーの更新は `docs/GAME_GUIDE.md`「新しいゲームを足す手順」にある
 - `/api/id/*` の API は `src/router.ts` の `ID_ROUTES` に足す。`POST` の限定、`Origin` の確認、鍵の読み込み、Cookie の検証はルーターが行うので、handler で繰り返さない
   - 要 ID の API は `requireId(handler)` で包んで登録する。`401 no_id` と `410 id_deleted` は `requireId` が返し、handler は ID の行（`context.account`）を受け取る。退会の途中の ID を断る API は `requireActiveId` で包む（`409 id_deleting` も返す）
   - それ以外の handler は `context.claims`（検証済みの Cookie、無ければ null）を受け取る。その ID が退会済みかは確かめていないので、要るなら `resolveAccount` を呼ぶ
@@ -113,7 +113,7 @@ action の `uses:` は完全な版のタグ（`@v7.0.1`）で書き、実際に�
 - 時刻は Unix エポックからのミリ秒の整数で D1 に持つ。JWT の `iat` と `exp` だけは秒
 - 鍵は `loadKeys(env)` から取る。リクエストごとに `importKey` しない
 - 頻度の制限は IP（`CF-Connecting-IP`）単位。発行の制限は新しい ID を作るときだけ数え、延長では数えない
-  - ヘッダーが無いリクエストは、すべて `unknown` という 1 つのキーで数える。ゲームの Worker が `/api/id/*` を中継するとき、元のリクエストのヘッダーを落とすと全ゲームの新規の利用者が 1 つの枠を共有し、すぐ `429` になる。中継は元のリクエストをそのまま渡す前提で、TAKO-SEN 側の中継を実装するときに確かめる
+  - ヘッダーが無いリクエストは、すべて `unknown` という 1 つのキーで数える。ゲームの Worker が `/api/id/*` を中継するとき、元のリクエストのヘッダーを落とすと全ゲームの新規の利用者が 1 つの枠を共有し、すぐ `429` になる。中継の作り方は `docs/GAME_GUIDE.md`「`/api/id/*` の中継」にあり、元のリクエストをそのまま渡す
 
 ## ゲームへ配るパッケージ
 
@@ -167,7 +167,7 @@ action の `uses:` は完全な版のタグ（`@v7.0.1`）で書き、実際に�
 
 ## 開発上の知見
 
-2026-10-18 に R1 の雛形を作ったときに分かったこと。
+開発で分かったこと。2026-10-18 に R1 の雛形を作ったときから足している。
 
 - **`@cloudflare/vitest-pool-workers` は `@cloudflare/vitest-plugin` に改名され、旧名は更新されない。** 旧名を入れない。設定は `cloudflareTest()` を Vite のプラグインとして渡す形で、`readD1Migrations` も同じパッケージから import する
 - `bindings.text("...")` の型は値のリテラル型になり、テストで値を差し替えられない。`cloudflare.config.ts` の `text()` は `bindings.text<string>(...)` で `string` に広げている（wrangler の頃の `--strict-vars=false` に当たる）
