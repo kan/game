@@ -160,7 +160,7 @@ export default defineConfig(({ mode }) => {
         host: "dev.kan-game.app",
         cookieName: "__Secure-kgdev_id",
         allowedOrigins:
-          "https://tako-dev.kan-game.app,https://vegtab-dev.kan-game.app,https://nyoro-dev.kan-game.app",
+          "https://tako-dev.kan-game.app,https://vegtab-dev.kan-game.app,https://nyoro-dev.kan-game.app,https://calc-dev.kan-game.app",
         publicKeys:
           '[{"kid":"2026-10-18-2515ed","kty":"EC","crv":"P-256","x":"0KpEL8A2l9DupwZ2uVJVr_ZGy-sRbGJcJg-2Wwi8McU","y":"yMVIO135BT3klr-T0Xtr4cRkdkAvfkwxAMaTzoH5EC4"}]',
         db: {
@@ -169,12 +169,13 @@ export default defineConfig(({ mode }) => {
         },
         rateLimitNamespaces: ["1101", "1102"],
         // The games' development Workers: TAKO-SEN (tako-dev.kan-game.app),
-        // vegtab (vegtab-dev.kan-game.app) and NYORO-RIN
-        // (nyoro-dev.kan-game.app).
+        // vegtab (vegtab-dev.kan-game.app), NYORO-RIN
+        // (nyoro-dev.kan-game.app) and calc ball (calc-dev.kan-game.app).
         games: {
           GAME_TAKO: "tako-dev",
           GAME_VEGTAB: "vegtab-dev",
           GAME_NYORO: "nyoro-dev",
+          GAME_CALC: "calc-dev",
         },
       });
     case "production":

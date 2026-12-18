@@ -13,6 +13,7 @@ kan-game.app で動くゲームに共通の構成と、実装の注意をまと�
 | TAKO-SEN | `kan/tako-sen` | `tako.kan-game.app`（Worker `tako`） | `tako-dev.kan-game.app` | 1 パッケージ | `GAME_TAKO` |
 | Vege-Table | `kan/vegtab` | `vegtab.kan-game.app`（Worker `vegtab-api-production`） | `vegtab-dev.kan-game.app` | 1 パッケージ | `GAME_VEGTAB` |
 | NYORO-RIN | `kan/nyoro-rin` | `nyoro.kan-game.app`（Worker `nyoro`） | `nyoro-dev.kan-game.app` | 1 パッケージ | `GAME_NYORO` |
+| calc ball | `kan/calc-ball` | 未定（公開前） | `calc-dev.kan-game.app`（Worker `calc-dev`） | 1 パッケージ | `GAME_CALC`（dev だけ） |
 
 Pu-Jan（kan/pujan）は公開せずに終えた（kan/pujan#24、kan/pujan はアーカイブ）。
 
